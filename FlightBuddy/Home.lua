@@ -41,7 +41,7 @@ UI.GAMES = {
     -- (a game with no key art yet can give `file = <whole texture path>` instead of `art`)
     { key = "orbs", name = "Orb Cannon", tag = "Fire, match three, bring them down.",
       art = "key_orbs", mx = 0.5, my = 0.42, tx = 0.50, ty = 0.60, tz = 0.62, board = "obd", daily = true },
-    { key = "pool", name = "Tavern Pool", tag = "Eight-ball against the regulars.",
+    { key = "pool", name = "Tavern Pool", tag = "Eight-ball against Azeroth's regulars.",
       art = "key_pool", mx = 0.5, my = 0.55, tx = 0.50, ty = 0.56, tz = 0.60, board = "pld", daily = true },
     { key = "roll", name = "Death Roll", tag = "Wager gold on the roll of the dice.",
       art = "key_roll", mx = 0.5, my = 0.60, tx = 0.60, ty = 0.60, tz = 0.60 },

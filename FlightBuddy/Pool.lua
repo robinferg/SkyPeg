@@ -24,23 +24,43 @@ local SLIDE = 380                           -- friction on a ball that is skiddi
 local SPIN_TOP = 1.25                       -- a tip right at the top of the ball sets it spinning this much faster than it travels
 local SIDE_GRIP = 0.30                      -- how much of the side spin a cushion turns into sideways speed
 local DECEL, DRAG = 45, 0.06                -- rolling friction, and a little that grows with speed
-local REST_BALL, REST_RAIL, REST_JAW = 0.95, 0.88, 0.6
-local CG, SG = 17, 14                       -- how far a corner / side pocket's mouth runs along the rail
+local REST_BALL, REST_RAIL, REST_JAW = 0.95, 0.88, 0.45
+-- The pockets. A corner pocket's mouth runs CG along each rail from the corner of the cloth, a side
+-- pocket's SG either side of the middle: two balls wide, near enough, as on a real table. Where a
+-- cushion stops at a pocket it is cut back at an angle (its "facing"), so a ball that catches the
+-- inside of the jaw is turned down into the pocket instead of being thrown back out.
+local CG, SG = 23, 17
+local CUT_CORNER, CUT_SIDE = 38 * pi / 180, 74 * pi / 180   -- how far a facing turns away from the line of its cushion
+local FACE_CORNER, FACE_SIDE = 15, 9                        -- and how long it is
+Pool.CG, Pool.SG = CG, SG
+local LIP_PULL, LIP_V = 900, 140   -- the cloth falls away in a pocket's mouth: how hard it draws a slow ball down, and what counts as slow
 local HEAD_Y, FOOT_Y = TH * 0.76, TH * 0.27 -- where the cue ball starts, and the top ball of the rack
 
--- pockets: centre, and how near a ball's centre must come to drop
+-- pockets: centre of the hole, and how near a ball's centre must come to drop
 Pool.POCKETS = {
-    { x = -2, y = -2, r = 16 }, { x = TW + 2, y = -2, r = 16 },
-    { x = -6, y = TH / 2, r = 13.5 }, { x = TW + 6, y = TH / 2, r = 13.5 },
-    { x = -2, y = TH + 2, r = 16 }, { x = TW + 2, y = TH + 2, r = 16 },
+    { x = -4, y = -4, r = 17 }, { x = TW + 4, y = -4, r = 17 },
+    { x = -8, y = TH / 2, r = 14.5 }, { x = TW + 8, y = TH / 2, r = 14.5 },
+    { x = -4, y = TH + 4, r = 17 }, { x = TW + 4, y = TH + 4, r = 17 },
 }
 local POCKETS = Pool.POCKETS
--- the points of the cushions either side of each pocket
-local JAWS = {
-    { 0, CG }, { 0, TH / 2 - SG }, { 0, TH / 2 + SG }, { 0, TH - CG },
-    { TW, CG }, { TW, TH / 2 - SG }, { TW, TH / 2 + SG }, { TW, TH - CG },
-    { CG, 0 }, { TW - CG, 0 }, { CG, TH }, { TW - CG, TH },
+-- The cushion ends. Each is the point of a cushion (x, y on the edge of the cloth), the way the
+-- cushion was running when it stopped (cx, cy: towards the pocket) and the way out of the cloth
+-- (ox, oy). From them come the facings: short walls { ax, ay, bx, by, ... } a ball's edge cannot cross.
+local function End(x, y, cx, cy, ox, oy, side)
+    local cut, len = side and CUT_SIDE or CUT_CORNER, side and FACE_SIDE or FACE_CORNER
+    local dx, dy = cx * cos(cut) + ox * sin(cut), cy * cos(cut) + oy * sin(cut)
+    -- (the last two say which side of the wall the rubber is on, for whoever draws it)
+    return { x, y, x + dx * len, y + dy * len, ox * cos(cut) - cx * sin(cut), oy * cos(cut) - cy * sin(cut) }
+end
+local FACES = {
+    -- left rail, top to bottom
+    End(0, CG, 0, -1, -1, 0), End(0, TH / 2 - SG, 0, 1, -1, 0, true), End(0, TH / 2 + SG, 0, -1, -1, 0, true), End(0, TH - CG, 0, 1, -1, 0),
+    -- right rail
+    End(TW, CG, 0, -1, 1, 0), End(TW, TH / 2 - SG, 0, 1, 1, 0, true), End(TW, TH / 2 + SG, 0, -1, 1, 0, true), End(TW, TH - CG, 0, 1, 1, 0),
+    -- top and bottom rails
+    End(CG, 0, -1, 0, 0, -1), End(TW - CG, 0, 1, 0, 0, -1), End(CG, TH, -1, 0, 0, 1), End(TW - CG, TH, 1, 0, 0, 1),
 }
+Pool.FACES = FACES
 
 Pool.COLORS = {
     [0] = { 0.97, 0.96, 0.92 }, { 1.00, 0.80, 0.10 }, { 0.20, 0.40, 0.95 }, { 0.92, 0.18, 0.15 }, { 0.55, 0.25, 0.80 },
@@ -49,10 +69,16 @@ Pool.COLORS = {
 function Pool.Color(id) return Pool.COLORS[id > 8 and id - 8 or id] end
 function Pool.Kind(id) return id == 0 and "cue" or (id == 8 and "eight") or (id < 8 and "solid" or "stripe") end
 
+-- The regulars, weakest first. err is how unsteady the hand is (radians), look how many pots are
+-- weighed up before one is chosen, npc the character's creature in the game (its model is shown;
+-- art is the painted face used where a model cannot be).
 Pool.FOES = {
-    { key = "barkeep", name = "The Barkeep", blurb = "Plays between pouring drinks.", err = 0.045, look = 1 },
-    { key = "brawler", name = "The Brawler", blurb = "Hits hard, thinks later.",     err = 0.026, look = 2 },
-    { key = "hustler", name = "The Hustler", blurb = "Has been waiting for you.",    err = 0.008, look = 4 },
+    { key = "hogger", art = "barkeep",   name = "Hogger",           short = "Hogger",   npc = 448,   blurb = "Chews the chalk. Hits whatever is nearest.",        err = 0.150, look = 1 },
+    { key = "mankrik", art = "barkeep",  name = "Mankrik",          short = "Mankrik",  npc = 3432,  blurb = "Keeps glancing at the door for someone.",           err = 0.095, look = 1 },
+    { key = "gazlowe", art = "brawler",  name = "Gazlowe",          short = "Gazlowe",  npc = 3391,  blurb = "Knows every angle, and what each one costs.",       err = 0.062, look = 2 },
+    { key = "magni", art = "brawler",    name = "Magni Bronzebeard", short = "Magni",   npc = 2784,  blurb = "Strikes the cue ball like an anvil.",               err = 0.042, look = 2, hard = 0.12 },
+    { key = "jaina", art = "hustler",    name = "Jaina Proudmoore", short = "Jaina",    npc = 4968,  blurb = "Leaves the cue ball exactly where she wants it.",   err = 0.026, look = 3 },
+    { key = "sylvanas", art = "hustler", name = "Lady Sylvanas",    short = "Sylvanas", npc = 10181, blurb = "Does not miss.",                                    err = 0.012, look = 4 },
 }
 
 function Pool.New()
@@ -226,6 +252,22 @@ local function Substep(self, ev)
                         local dx, dy = b.x - a.x, b.y - a.y
                         local d2 = dx * dx + dy * dy
                         if d2 < 4 * R * R and d2 > 0 then
+                            -- They have run a little way into each other since the last slice. Which way
+                            -- each leaves depends on exactly where they met, so wind the pair back to the
+                            -- moment of touching, strike them there, and let them run the time on again.
+                            local wx, wy = b.vx - a.vx, b.vy - a.vy
+                            local ww, dw = wx * wx + wy * wy, dx * wx + dy * wy
+                            local back = 0
+                            if dw < 0 and ww > 0 then
+                                back = (dw + sqrt(dw * dw + ww * (4 * R * R - d2))) / ww
+                                if back > 0 and back <= H * 1.05 then
+                                    a.x, a.y, b.x, b.y = a.x - a.vx * back, a.y - a.vy * back, b.x - b.vx * back, b.y - b.vy * back
+                                    dx, dy = b.x - a.x, b.y - a.y
+                                    d2 = dx * dx + dy * dy
+                                else
+                                    back = 0
+                                end
+                            end
                             local d = sqrt(d2)
                             local nx, ny = dx / d, dy / d
                             local rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
@@ -238,8 +280,16 @@ local function Substep(self, ev)
                                 any = true
                                 am = true
                             end
-                            local push = (2 * R - d) / 2 + 0.005
-                            a.x, a.y, b.x, b.y = a.x - nx * push, a.y - ny * push, b.x + nx * push, b.y + ny * push
+                            if back > 0 then
+                                a.x, a.y, b.x, b.y = a.x + a.vx * back, a.y + a.vy * back, b.x + b.vx * back, b.y + b.vy * back
+                                dx, dy = b.x - a.x, b.y - a.y
+                                d = sqrt(dx * dx + dy * dy)
+                                if d > 0 then nx, ny = dx / d, dy / d end
+                            end
+                            if d < 2 * R then
+                                local push = (2 * R - d) / 2 + 0.005
+                                a.x, a.y, b.x, b.y = a.x - nx * push, a.y - ny * push, b.x + nx * push, b.y + ny * push
+                            end
                         end
                     end
                 end
@@ -269,19 +319,27 @@ local function Substep(self, ev)
                 self.potted[#self.potted + 1] = b.id
                 ev.pots[#ev.pots + 1] = { id = b.id, pocket = gone, x = b.x, y = b.y }
             else
-                for _, j in ipairs(JAWS) do
-                    local dx, dy = b.x - j[1], b.y - j[2]
-                    local d2 = dx * dx + dy * dy
-                    if d2 < R * R and d2 > 0 then
-                        local d = sqrt(d2)
-                        local nx, ny = dx / d, dy / d
-                        local vn = b.vx * nx + b.vy * ny
-                        if vn < 0 then
-                            b.vx, b.vy = b.vx - (1 + REST_JAW) * vn * nx, b.vy - (1 + REST_JAW) * vn * ny
-                            b.ux, b.uy = b.vx * 0.5, b.vy * 0.5
-                            if -vn > ev.rail then ev.rail = -vn end
+                -- the jaws: the point of each cushion and the facing behind it (only near a pocket)
+                if b.x < R + 4 or b.x > TW - R - 4 or b.y < R + 4 or b.y > TH - R - 4 then
+                    for _, f in ipairs(FACES) do
+                        local ex, ey = f[3] - f[1], f[4] - f[2]
+                        local t = ((b.x - f[1]) * ex + (b.y - f[2]) * ey) / (ex * ex + ey * ey)
+                        if t < 0 then t = 0 elseif t > 1 then t = 1 end
+                        local qx, qy = f[1] + ex * t, f[2] + ey * t
+                        local dx, dy = b.x - qx, b.y - qy
+                        local d2 = dx * dx + dy * dy
+                        if d2 < R * R and d2 > 0 then
+                            local d = sqrt(d2)
+                            local nx, ny = dx / d, dy / d
+                            local vn = b.vx * nx + b.vy * ny
+                            if vn < 0 then
+                                -- the rubber of a jaw is dead: it takes most of the pace off what hits it
+                                b.vx, b.vy = b.vx - (1 + REST_JAW) * vn * nx, b.vy - (1 + REST_JAW) * vn * ny
+                                b.ux, b.uy = b.vx * 0.5, b.vy * 0.5
+                                if -vn > ev.rail then ev.rail = -vn end
+                            end
+                            b.x, b.y = qx + nx * R, qy + ny * R
                         end
-                        b.x, b.y = j[1] + nx * R, j[2] + ny * R
                     end
                 end
                 if InMouth(b.x, b.y) then
@@ -292,8 +350,11 @@ local function Substep(self, ev)
                         local d = (b.x - p.x) ^ 2 + (b.y - p.y) ^ 2
                         if not best or d < best then best, px, py = d, p.x, p.y end
                     end
+                    -- (a ball dawdling there is taken down; one going through at pace is left to the jaws)
                     local d = sqrt(best)
-                    if d > 0 then b.vx, b.vy = b.vx + (px - b.x) / d * 900 * H, b.vy + (py - b.y) / d * 900 * H end
+                    local sp = sqrt(b.vx * b.vx + b.vy * b.vy)
+                    local pull = sp < LIP_V and LIP_PULL or LIP_PULL * max(0, 1 - (sp - LIP_V) / LIP_V)
+                    if d > 0 and pull > 0 then b.vx, b.vy = b.vx + (px - b.x) / d * pull * H, b.vy + (py - b.y) / d * pull * H end
                 else
                     -- a cushion: the ball comes off it skidding (its roll into the rail is spent), and
                     -- side spin bites: seen from above, right-hand spin throws the ball to its right
@@ -532,6 +593,15 @@ end
 
 -- every straight pot on for `who`, easiest first: { ball, pocket, gx, gy (where the cue ball must
 -- arrive), cut (0 = dead straight .. 1 = impossible), ease }
+-- Where to send a ball for pocket i: the middle of its mouth (between the points of its two
+-- cushions) rather than the hole behind it, so the ball goes in off neither rail.
+local function Mouth(i)
+    local p = POCKETS[i]
+    if i == 3 or i == 4 then return max(5, min(TW - 5, p.x)), p.y end
+    return (p.x < TW / 2 and CG * 0.5 or TW - CG * 0.5), (p.y < TH / 2 and CG * 0.5 or TH - CG * 0.5)
+end
+Pool.Mouth = Mouth
+
 function Pool:Pots(who, cx, cy)
     local c = self:Cue()
     cx, cy = cx or c.x, cy or c.y
@@ -539,9 +609,7 @@ function Pool:Pots(who, cx, cy)
     for _, b in ipairs(self.balls) do
         if b.on and b.id ~= 0 and self:Legal(b.id, who) then
             for pi_, p in ipairs(POCKETS) do
-                -- aim at the mouth of the pocket rather than its far back
-                local tx = max(6, min(TW - 6, p.x))
-                local ty = max(6, min(TH - 6, p.y))
+                local tx, ty = Mouth(pi_)
                 local px, py = tx - b.x, ty - b.y
                 local pl = sqrt(px * px + py * py)
                 if pl > 1 then
@@ -622,8 +690,8 @@ function Pool:ThinkBegin()
         local bestV
         for _, b in ipairs(self.balls) do
             if b.on and b.id ~= 0 and self:Legal(b.id, who) then
-                for _, p in ipairs(POCKETS) do
-                    local tx, ty = max(6, min(TW - 6, p.x)), max(6, min(TH - 6, p.y))
+                for pi_ in ipairs(POCKETS) do
+                    local tx, ty = Mouth(pi_)
                     local px, py = tx - b.x, ty - b.y
                     local pl = sqrt(px * px + py * py)
                     px, py = px / pl, py / pl
@@ -659,7 +727,7 @@ function Pool:ThinkStep(st)
         if st.place then h:Cue().x, h:Cue().y = st.place.x, st.place.y end
         h.pending = nil
         h.Snapshot = function() return nil end
-        h:Shoot(atan2(-(p.gy - cy), p.gx - cx), min(1, 0.30 + p.dist / 700), top, 0)
+        h:Shoot(atan2(-(p.gy - cy), p.gx - cx), min(1, 0.30 + p.dist / 700 + (st.foe.hard or 0)), top, 0)
         local res = h:Run()
         local good = res and not res.foul and not (res.eight and h.winner ~= st.who)
         local dropped = false
@@ -673,7 +741,7 @@ function Pool:ThinkStep(st)
     if choice then
         local pick = choice[1]
         angle = atan2(-(pick.gy - cy), pick.gx - cx)
-        power = min(1, 0.30 + pick.dist / 700)
+        power = min(1, 0.30 + pick.dist / 700 + (st.foe.hard or 0))
         spin = choice[2]
     else
         -- nothing on: roll up to the nearest ball they are allowed to hit

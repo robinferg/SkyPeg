@@ -20,7 +20,11 @@
 - **Spin.** Drag the dot on the cue ball to where the tip should strike: high and the cue ball runs on after it hits, low and it stops dead or comes back, left or right and it comes off the cushions that way. Balls skid before they settle into a roll, as real ones do
 - Balls turn as they roll (the cue ball's two red dots give its spin away) and drop into the pockets
 - When the eight loses you the frame, the card says exactly why (the cue ball went down too, another ball was struck first, it went down with your last ball, or before your seven), and you are told the moment you get onto the eight
-- Three regulars to play, from the Barkeep to the Hustler. Pot the first ball after the break to take your seven, clear them, then the eight
+- **Six Warcraft regulars to play**, weakest first: Hogger, Mankrik, Gazlowe, Magni Bronzebeard, Jaina Proudmoore and Lady Sylvanas. Each is shown as the game's own living model beside the table, as is your own character; they cheer, laugh and sulk, and each has a thing or two to say. Choose who to play from a new opponent screen
+- **A struck ball now leaves exactly along the guide line.** It could be thrown as much as nine degrees off before, more the harder the shot, which is why pots that looked right missed
+- **Pockets have jaws.** The mouths are two balls wide and the cushions are cut back at an angle where they meet a pocket, so a ball that catches the inside of a jaw is turned in instead of thrown out
+- **Smoother aiming and sharper drawing.** The cue swings round to your pointer instead of jumping, Shift turns it a fifth as far for fine work, the guide lines are longer and soft-edged, and the balls, cue and rails are drawn from pictures of the right size and at their true position, so nothing judders or crawls
+- Pot the first ball after the break to take your seven, clear them, then the eight
 - Fouls give the other player the cue ball in hand
 - A Solo table and a Daily Table (the same balls for everyone): clear them in the fewest shots, with leaderboards for both
 - Saved after every shot, even with the balls still rolling. `/fb pool` jumps straight in

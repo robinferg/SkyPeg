@@ -1,7 +1,7 @@
 -- Flight Buddy :: PoolUI.lua
 -- Tavern Pool: the screen. The table stands the long way up; you shoot from the bottom.
---   Aim: press on the table and the cue points at the pointer; hold and move to swing it round.
---        Nothing moves the aim but that (and the mouse wheel, which turns it a hair).
+--   Aim: press on the table and the cue swings round to the pointer; hold and move to keep turning it
+--        (Shift: a fifth as far, for fine work). Nothing else moves the aim but the mouse wheel.
 --   Shoot: draw the power bar (left) down and let go. The cue comes back as far as you pull.
 --   Spin: drag the dot on the cue ball (bottom right).
 --   Ball in hand: the cue ball follows the pointer; click to set it down (press on it to lift it again).
@@ -62,6 +62,7 @@ function UI:Init(db)
     db.daily = db.daily or {}
     db.dailies = db.dailies or 0
     if db.balls ~= "classic" then db.balls = "faction" end
+    db.foe = tonumber(db.foe) or 1          -- the regular last played
     SET = db.balls
 end
 
@@ -86,24 +87,34 @@ end
 -- are cut to the ball's outline, so they slide round the edge and out of sight as it rolls.
 -- In the faction set every ball has one spot with its crest on it, which turns with the ball.
 ---------------------------------------------------------------------------
+-- Anything that moves or turns is drawn where it really is, not nudged onto the nearest screen
+-- pixel: that nudging is what makes small things judder and their edges crawl.
+local function Smooth(t)
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+    return t
+end
+local ART = W.MEDIA .. "pool\\"
+local DISC = ART .. "disc"          -- a small soft-edged disc, drawn near its own size so its rim stays clean
+
 local function NewBall(parent, size, layer, sub)
     local b = { size = size, px = 0, py = 0, pz = 1, qx = 1, qy = 0, qz = 0 }
     local function disc(s2, r, g, bl, a)
-        local t = parent:CreateTexture(nil, layer, nil, s2)
-        t:SetTexture(W.MEDIA .. "circle")
+        local t = Smooth(parent:CreateTexture(nil, layer, nil, s2))
+        t:SetTexture(DISC)
         if r then t:SetVertexColor(r, g, bl, a or 1) end
         return t
     end
     b.shadow = disc(sub, 0, 0, 0, 0.35)
     b.base = disc(sub + 1)
     b.m1, b.m2 = disc(sub + 2), disc(sub + 2)
-    b.em = parent:CreateTexture(nil, layer, nil, sub + 3)       -- the crest, on the first mark
+    b.em = Smooth(parent:CreateTexture(nil, layer, nil, sub + 3))       -- the crest, on the first mark
     b.em:Hide()
-    b.shine = parent:CreateTexture(nil, layer, nil, sub + 4)
-    b.shine:SetTexture(W.MEDIA .. "pool\\ball_over")
+    b.shine = Smooth(parent:CreateTexture(nil, layer, nil, sub + 4))
+    b.shine:SetTexture(ART .. "ball_over")
     if parent.CreateMaskTexture and b.m1.AddMaskTexture then
-        b.mask = parent:CreateMaskTexture()
-        b.mask:SetTexture(W.MEDIA .. "circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        b.mask = Smooth(parent:CreateMaskTexture())
+        b.mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         b.m1:AddMaskTexture(b.mask); b.m2:AddMaskTexture(b.mask); b.em:AddMaskTexture(b.mask)
     end
     b.all = { b.shadow, b.base, b.m1, b.m2, b.em, b.shine }
@@ -204,7 +215,7 @@ local function NewBall(parent, size, layer, sub)
     return b
 end
 
--- a straight line between two points, from a stretched pill
+-- a straight line between two points, from a stretched soft-edged bar
 local function Line(t, anchor, ax, ay, bx, by, thick)
     local len = sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
     if len < 0.5 then t:Hide(); return end
@@ -214,6 +225,115 @@ local function Line(t, anchor, ax, ay, bx, by, thick)
     if t.SetRotation then t:SetRotation(-atan2(by - ay, bx - ax)) end
     t:Show()
 end
+
+---------------------------------------------------------------------------
+-- The players: a window with a living model in it. Yours is your own character; the regulars are
+-- the game's own models of who they are (nothing is drawn or shipped: the client already has them).
+---------------------------------------------------------------------------
+local ANIM = { cheer = 68, laugh = 70, cry = 77, talk = 60, roar = 74, applaud = 80, rude = 73, point = 84 }
+
+local function NewBust(parent, cx, cy, w, h, flip)
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetSize(w, h)
+    box:SetPoint("CENTER", parent, "TOPLEFT", cx, -cy)
+    box.flip = flip
+    local bg = W.Solid(box, "BACKGROUND", 0.05, 0.035, 0.03, 0.92)
+    bg:SetAllPoints()
+    local glow = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+    glow:SetTexture(W.MEDIA .. "glow"); glow:SetBlendMode("ADD"); glow:SetVertexColor(1, 0.7, 0.35, 0.16)
+    glow:SetPoint("CENTER", 0, -h * 0.2); glow:SetSize(w * 1.5, h * 1.3)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1.5 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1.5 }, { "TOPLEFT", "BOTTOMLEFT", 1.5 }, { "TOPRIGHT", "BOTTOMRIGHT", 1.5 } }) do
+        local t = W.Solid(box, "OVERLAY", 0.74, 0.56, 0.22, 1)
+        t:SetPoint(e[1]); t:SetPoint(e[2])
+        if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
+    end
+    local ok, m = pcall(CreateFrame, "PlayerModel", nil, box)
+    if ok and m then
+        m:SetPoint("TOPLEFT", 2, -2); m:SetPoint("BOTTOMRIGHT", -2, 2)
+        box.model = m
+        -- (a model forgets what it was showing whenever its window is hidden)
+        m:SetScript("OnShow", function() if box.what then box:Apply() end end)
+    end
+    function box:Apply()
+        local mdl = self.model
+        if not mdl then return end
+        if mdl.ClearModel then mdl:ClearModel() end
+        if self.what == "player" then
+            if mdl.SetUnit then mdl:SetUnit("player") end
+        elseif mdl.SetCreature then
+            mdl:SetCreature(self.what)
+        end
+        if mdl.SetPortraitZoom then mdl:SetPortraitZoom(0.88) end
+        if mdl.SetFacing then mdl:SetFacing(self.flip and -0.38 or 0.38) end     -- turned a little towards the table
+    end
+    -- what = "player" or a creature's number. Returns false if no model can be shown here at all.
+    function box:Set(what)
+        if not self.model or (what ~= "player" and not self.model.SetCreature) or (what == "player" and not self.model.SetUnit) then
+            self.what = nil; self:Hide()
+            return false
+        end
+        if self.failed and self.what == what then return false end
+        if self.what ~= what or not self:IsShown() then
+            self.what, self.age, self.failed = what, 0, nil
+            self:Show()
+            self:Apply()
+        end
+        return not self.failed
+    end
+    function box:Emote(name)
+        local mdl = self.model
+        if not (mdl and mdl.SetAnimation and self:IsShown() and ANIM[name]) or NS.db.settings.reducedMotion then return end
+        pcall(mdl.SetAnimation, mdl, ANIM[name])
+        self.emote = 2.8
+    end
+    -- per frame: let an emote play out, and notice a model the client could not find
+    function box:Tick(el)
+        if not self:IsShown() then return end
+        if self.emote then
+            self.emote = self.emote - el
+            if self.emote <= 0 then self.emote = nil; if self.model.SetAnimation then pcall(self.model.SetAnimation, self.model, 0) end end
+        end
+        if self.age then
+            self.age = self.age + el
+            if self.age > 3 then
+                self.age = nil
+                local mdl = self.model
+                local id = mdl.GetModelFileID and mdl:GetModelFileID()
+                if mdl.GetModelFileID and (not id or id == 0) then self.failed = true; self:Hide() end
+            end
+        end
+    end
+    box:Hide()
+    return box
+end
+
+-- What each regular says (shown under their window for a few seconds).
+local QUIPS = {
+    hogger = {
+        hello = { "Grrr. Hogger break stick on you!" }, pot = { "Ball go in! Hogger best!", "Hah! More!" }, miss = { "Table cheat!", "Stupid stick." },
+        yourpot = { "Lucky pink-skin.", "Grr." }, yourfoul = { "Hahaha! Hogger turn!" }, win = { "Hogger champion! Give shiny!" }, lose = { "Hogger not done. Hogger come back." },
+    },
+    mankrik = {
+        hello = { "A quick frame. I am waiting for someone." }, pot = { "She always said I had a steady hand." }, miss = { "My mind was elsewhere." },
+        yourpot = { "Good shot, friend." }, yourfoul = { "The spirits favour me." }, win = { "A fine game. Now, back to my search." }, lose = { "Well played. I should get back to looking." },
+    },
+    gazlowe = {
+        hello = { "Friendly frame. Small stakes. Mostly." }, pot = { "That one's on the house.", "Engineering, pal." }, miss = { "Table's off level. I'd know." },
+        yourpot = { "Not bad. You looking for work?" }, yourfoul = { "And that'll cost you." }, win = { "Pleasure doing business." }, lose = { "Double or nothing? No? Smart." },
+    },
+    magni = {
+        hello = { "Rack 'em, lad. Let's hear them ring!" }, pot = { "Like hammer on anvil!", "Aye, that's the stuff!" }, miss = { "Bah! Too much arm." },
+        yourpot = { "A fine strike!" }, yourfoul = { "Steady now. My table." }, win = { "That's how Ironforge plays!" }, lose = { "Well struck! Next round's on me." },
+    },
+    jaina = {
+        hello = { "I'll try not to use magic. Much." }, pot = { "Exactly where I wanted it.", "As planned." }, miss = { "Hm. I miscalculated." },
+        yourpot = { "Nicely judged." }, yourfoul = { "Thank you. I'll take that." }, win = { "A good game. You made me think." }, lose = { "Well played. I should study this." },
+    },
+    sylvanas = {
+        hello = { "Do try to make this interesting." }, pot = { "As expected.", "Predictable." }, miss = { "A rare thing. Enjoy it." },
+        yourpot = { "Perhaps you are not hopeless." }, yourfoul = { "Careless." }, win = { "Was there ever any doubt?" }, lose = { "Remember this. It will not happen twice." },
+    },
+}
 
 ---------------------------------------------------------------------------
 -- Build
@@ -255,7 +375,6 @@ function UI:Build(parent)
     board:SetSize(FW, FH)
     board:SetFrameLevel(holder:GetFrameLevel() + 2)
     self.board = board
-    local ART = W.MEDIA .. "pool\\"
     -- the tavern floor, lit by the lamp over the table
     local room = board:CreateTexture(nil, "BACKGROUND", nil, 0)
     room:SetTexture(ART .. "floor"); room:SetAllPoints(); room:SetVertexColor(0.50, 0.46, 0.44)
@@ -264,9 +383,7 @@ function UI:Build(parent)
     lamp:SetPoint("CENTER"); lamp:SetSize(FW * 1.6, FH * 1.3)
     local under = W.Solid(board, "BACKGROUND", 0, 0, 0, 0.45, 2)      -- the table's shadow on the floor
     under:SetPoint("TOPLEFT", board, "TOPLEFT", OX - RAIL + 4, -(OY - RAIL + 6)); under:SetSize(TW + 2 * RAIL, TH + 2 * RAIL)
-    -- cushions (a darker strip of cloth) and the cloth itself, laid as two mirrored halves
-    local cushion = W.Solid(board, "BACKGROUND", FELT[1] * 0.6, FELT[2] * 0.6, FELT[3] * 0.6, 1, 3)
-    cushion:SetPoint("TOPLEFT", board, "TOPLEFT", OX - 4, -(OY - 4)); cushion:SetSize(TW + 8, TH + 8)
+    -- the cloth, laid as two mirrored halves
     for half = 0, 1 do
         local cloth = board:CreateTexture(nil, "BACKGROUND", nil, 4)
         cloth:SetTexture(ART .. "felt")
@@ -292,35 +409,81 @@ function UI:Build(parent)
     rail("rail_v", OX - RAIL, OY - RAIL + half, RAIL, half, 0, 1, 0.84, 0)
     rail("rail_v", OX + TW, OY - RAIL, RAIL, half, 1, 0, 0, 0.84)
     rail("rail_v", OX + TW, OY - RAIL + half, RAIL, half, 1, 0, 0.84, 0)
-    for _, p in ipairs(Pool.POCKETS) do
-        local t = board:CreateTexture(nil, "BORDER", nil, 1)
-        t:SetTexture(ART .. "pocket")
-        t:SetSize(46, 46)
-        -- (the leather and brass sit back over the rail; the hole is where the balls drop)
-        local ox = p.x < TW / 2 and -5 or 5
-        local oy = (p.y < 10 and -5) or (p.y > TH - 10 and 5) or 0
-        t:SetPoint("CENTER", board, "TOPLEFT", OX + p.x + ox, -(OY + p.y + oy))
+    -- The pockets: the leather and brass ring sits back over the rail, the hole (where a ball
+    -- drops) is a little bigger than the engine's catch so a ball is seen to go over its edge.
+    for i, p in ipairs(Pool.POCKETS) do
+        local side = i == 3 or i == 4
+        local ring = board:CreateTexture(nil, "BORDER", nil, 0)
+        ring:SetTexture(ART .. "pocket")
+        local rs = side and 44 or 48
+        ring:SetSize(rs, rs)
+        local ox = (p.x < TW / 2 and -1 or 1) * (side and 4 or 2)
+        local oy = side and 0 or ((p.y < TH / 2 and -1 or 1) * 2)
+        ring:SetPoint("CENTER", board, "TOPLEFT", OX + p.x + ox, -(OY + p.y + oy))
+        -- the ring belongs to the rail: where it would lie on the cloth, the cloth is laid back over
+        -- it (the very same piece of the picture, so no seam shows)
+        local x0, x1 = max(0, p.x + ox - rs / 2), min(TW, p.x + ox + rs / 2)
+        local y0, y1 = max(0, p.y + oy - rs / 2), min(TH, p.y + oy + rs / 2)
+        for half = 0, 1 do
+            local a, b = max(y0, half * TH / 2), min(y1, (half + 1) * TH / 2)
+            if b > a and x1 > x0 then
+                local patch = board:CreateTexture(nil, "BORDER", nil, 1)
+                patch:SetTexture(ART .. "felt")
+                patch:SetPoint("TOPLEFT", board, "TOPLEFT", OX + x0, -(OY + a)); patch:SetSize(x1 - x0, b - a)
+                local v0, v1 = (a - half * TH / 2) / (TH / 2), (b - half * TH / 2) / (TH / 2)
+                if half == 1 then v0, v1 = 1 - v0, 1 - v1 end
+                patch:SetTexCoord(x0 / TW, x1 / TW, v0, v1)
+            end
+        end
+        local hole = board:CreateTexture(nil, "BORDER", nil, 2)
+        hole:SetTexture(DISC); hole:SetVertexColor(0.02, 0.015, 0.01, 1)
+        local hs = (p.r - 2) * 2
+        hole:SetSize(hs, hs)
+        hole:SetPoint("CENTER", board, "TOPLEFT", OX + p.x, -(OY + p.y))
+    end
+    -- The cushions: a strip of darker cloth standing along each rail between the pockets, cut back
+    -- at an angle where it meets one (the same facings the balls strike: see Pool.FACES).
+    local CUSH, CW = { FELT[1] * 0.62, FELT[2] * 0.62, FELT[3] * 0.62 }, 6
+    local CG, SG = Pool.CG, Pool.SG
+    local function strip(x, y, w, h, lit)
+        local t = W.Solid(board, "BORDER", CUSH[1], CUSH[2], CUSH[3], 1, 3)
+        t:SetPoint("TOPLEFT", board, "TOPLEFT", OX + x, -(OY + y)); t:SetSize(w, h)
+        -- the nose of the cushion catches the lamp
+        local n = W.Solid(board, "BORDER", FELT[1] * 1.25, FELT[2] * 1.25, FELT[3] * 1.25, 0.9, 4)
+        n:SetPoint("TOPLEFT", board, "TOPLEFT", OX + x + (lit == "r" and w - 1 or 0), -(OY + y + (lit == "b" and h - 1 or 0)))
+        n:SetSize((lit == "l" or lit == "r") and 1 or w, (lit == "t" or lit == "b") and 1 or h)
+    end
+    strip(-CW, CG, CW, TH / 2 - SG - CG, "r"); strip(-CW, TH / 2 + SG, CW, TH / 2 - SG - CG, "r")
+    strip(TW, CG, CW, TH / 2 - SG - CG, "l"); strip(TW, TH / 2 + SG, CW, TH / 2 - SG - CG, "l")
+    strip(CG, -CW, TW - 2 * CG, CW, "b"); strip(CG, TH, TW - 2 * CG, CW, "t")
+    for _, f in ipairs(Pool.FACES) do
+        -- each facing is drawn as a soft-edged bar lying just behind the line the balls strike
+        local nx, ny = f[5], f[6]
+        local t = Smooth(board:CreateTexture(nil, "BORDER", nil, 3))
+        t:SetTexture(ART .. "line"); t:SetVertexColor(CUSH[1], CUSH[2], CUSH[3], 1)
+        local off = CW * 0.5 - 0.5
+        Line(t, board, OX + f[1] + nx * off, OY + f[2] + ny * off, OX + f[3] + nx * off, OY + f[4] + ny * off, CW + 1.5)
     end
 
     -- the balls, the sight line, the cue
     self.sprites = {}
     for i = 1, 16 do self.sprites[i] = NewBall(board, 2 * R, "ARTWORK", -4) end
     self.sinkers, self.sinks = {}, {}       -- balls on their way down a pocket
-    for i = 1, 6 do self.sinkers[i] = NewBall(board, 2 * R, "BORDER", 2) end
+    for i = 1, 6 do self.sinkers[i] = NewBall(board, 2 * R, "ARTWORK", -8) end
     local function pill(layer, sub)
-        local t = board:CreateTexture(nil, layer or "ARTWORK", nil, sub or 2)
-        t:SetTexture(W.MEDIA .. "pill")
+        local t = Smooth(board:CreateTexture(nil, layer or "ARTWORK", nil, sub or 2))
+        t:SetTexture(ART .. "line")
         t:Hide()
         return t
     end
     self.sight, self.objLine, self.cueLine = pill(), pill(), pill()
-    self.ghost = board:CreateTexture(nil, "ARTWORK", nil, 3)
+    self.ghost = Smooth(board:CreateTexture(nil, "ARTWORK", nil, 3))
     self.ghost:SetTexture(W.MEDIA .. "ring"); self.ghost:SetSize(2 * R * 2.45, 2 * R * 2.45); self.ghost:Hide()      -- (the ring fills about two fifths of its texture)
     -- the cue lives in a window the size of the field, so a long draw runs off its edge, not off the cabinet
     local cueBox = CreateFrame("Frame", nil, board)
     cueBox:SetAllPoints(board)
     if cueBox.SetClipsChildren then cueBox:SetClipsChildren(true) end
-    self.stick = cueBox:CreateTexture(nil, "OVERLAY", nil, 1)
+    self.stick = Smooth(cueBox:CreateTexture(nil, "OVERLAY", nil, 1))
     self.stick:SetTexture(ART .. "cue")
     self.stick:Hide()
     self.stickTip = pill("OVERLAY", 2)       -- (the painted cue has its own tip; this stays hidden)
@@ -394,6 +557,7 @@ function UI:Build(parent)
         c.turn = board:CreateTexture(nil, "BACKGROUND", nil, 2)
         c.turn:SetTexture(W.MEDIA .. "glow"); c.turn:SetBlendMode("ADD"); c.turn:SetVertexColor(1, 0.82, 0.38)
         c.turn:SetPoint("CENTER", board, "TOPLEFT", cx, -42); c.turn:SetSize(130, 130)
+        c.bust = NewBust(board, side == 1 and 33 or FW - 33, 43, 60, 70, side == 2)
         c.minis = {}
         for i = 1, 15 do c.minis[i] = NewBall(board, 14, "ARTWORK", -4) end
         c.x = cx
@@ -401,6 +565,14 @@ function UI:Build(parent)
         c.big:SetPoint("TOP", board, "TOPLEFT", cx, -118)
         self.cols[side] = c
     end
+    -- what the regular across the table has to say
+    self.quip = W.Text(board, 10, W.FONT)
+    self.quip:SetPoint("TOP", board, "TOPLEFT", FW - 37, -204)
+    self.quip:SetWidth(80)
+    self.quip:SetTextColor(1, 0.93, 0.72)
+    if self.quip.SetSpacing then self.quip:SetSpacing(2) end
+    self.quip:Hide()
+    self.quipT = 0
     -- where the tip strikes the cue ball: drag the dot (right-click puts it back in the middle)
     local sp = CreateFrame("Button", nil, board)
     sp:SetSize(58, 58)
@@ -409,7 +581,7 @@ function UI:Build(parent)
     sp.ball = sp:CreateTexture(nil, "ARTWORK"); sp.ball:SetTexture(ART .. "ball"); sp.ball:SetAllPoints()
     sp.h = W.Solid(sp, "OVERLAY", 0, 0, 0, 0.18); sp.h:SetSize(50, 1); sp.h:SetPoint("CENTER")
     sp.v = W.Solid(sp, "OVERLAY", 0, 0, 0, 0.18); sp.v:SetSize(1, 50); sp.v:SetPoint("CENTER")
-    sp.dot = sp:CreateTexture(nil, "OVERLAY", nil, 2); sp.dot:SetTexture(W.MEDIA .. "circle"); sp.dot:SetVertexColor(0.9, 0.12, 0.1); sp.dot:SetSize(12, 12)
+    sp.dot = Smooth(sp:CreateTexture(nil, "OVERLAY", nil, 2)); sp.dot:SetTexture(DISC); sp.dot:SetVertexColor(0.9, 0.12, 0.1); sp.dot:SetSize(12, 12)
     sp:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then self.spinDrag = true end end)
     sp:SetScript("OnMouseUp", function() self.spinDrag = nil end)
     sp:SetScript("OnClick", function(_, button) if button == "RightButton" then self.top, self.side = 0, 0 end end)
@@ -474,9 +646,10 @@ function UI:Build(parent)
     self.card = W.Card(f, holder)
     self.menu = NS.NewMenuPanel(f, holder)
     self.boardPanel = NS.NewBoardPanel(f, holder)
+    self.picker = NS.NewPickerPanel(f, holder)
 
     self.game = Pool.New()
-    self.angle, self.power = pi / 2, 0
+    self.angle, self.aimTo, self.power = pi / 2, pi / 2, 0
     f:SetScript("OnUpdate", function(_, el) W.Guard("Pool", self.OnUpdate, self, el) end)
     local run = self.db.run
     if run and (run.mode ~= "daily" or run.day == Today()) and self.game:Restore(run) then
@@ -508,6 +681,21 @@ function UI:Burst(x, y, col, n)
         p.t:SetVertexColor(col[1], col[2], col[3])
         p.t:Show()
     end
+end
+
+-- the regular across the table says something (kind: hello, pot, miss, yourpot, yourfoul, win, lose)
+function UI:Quip(kind, emote)
+    local g = self.game
+    if g.mode ~= "match" then return end
+    local foe = Foe(g.foe)
+    local lines = QUIPS[foe.key] and QUIPS[foe.key][kind]
+    if lines then
+        self.quipN = (self.quipN or 0) + 1
+        self.quip:SetText("\"" .. lines[(self.quipN - 1) % #lines + 1] .. "\"")
+        self.quip:SetAlpha(1); self.quip:Show()
+        self.quipT = 5
+    end
+    if emote then self.cols[2].bust:Emote(emote) end
 end
 
 function UI:Say(text, col, secs)
@@ -581,6 +769,13 @@ function UI:Sink(p)
     self.sinks[#self.sinks + 1] = { s = s, t = 0, x = p.x, y = p.y, px = pk.x, py = pk.y, vx = d > 0 and dx / d * 160 or 0, vy = d > 0 and dy / d * 160 or 0 }
 end
 
+-- how far a guide line may run from (x, y) along (dx, dy) before it leaves the cloth
+local function OnCloth(x, y, dx, dy, len)
+    if dx > 0 then len = min(len, (TW - x) / dx) elseif dx < 0 then len = min(len, -x / dx) end
+    if dy > 0 then len = min(len, (TH - y) / dy) elseif dy < 0 then len = min(len, -y / dy) end
+    return max(0, len)
+end
+
 -- the sight line, the ghost ball and the cue for a shot along `angle` with `pull` (0..1) on it
 function UI:DrawAim(angle, pull, mine, power, top)
     local g = self.game
@@ -591,8 +786,8 @@ function UI:DrawAim(angle, pull, mine, power, top)
     local gx, gy = OX + s.x, OY + s.y
     if mine then
         local legal = not s.ball or g:Legal(s.ball, "you")
-        Line(self.sight, self.board, x0 + dx * (R + 2), y0 + dy * (R + 2), gx, gy, 1.5)
-        self.sight:SetVertexColor(1, 1, 1, 0.55)
+        Line(self.sight, self.board, x0 + dx * (R + 2), y0 + dy * (R + 2), gx - dx * R, gy - dy * R, 3)
+        self.sight:SetVertexColor(1, 1, 1, 0.7)
         self.ghost:ClearAllPoints()
         self.ghost:SetPoint("CENTER", self.board, "TOPLEFT", gx, -gy)
         if legal then self.ghost:SetVertexColor(1, 1, 1, 0.8) else self.ghost:SetVertexColor(1, 0.3, 0.25, 0.9) end
@@ -601,15 +796,15 @@ function UI:DrawAim(angle, pull, mine, power, top)
             -- which way the struck ball sets off (longer the fuller the hit), and the cue ball after it
             local b = g:Get(s.ball)
             local col = BallColor(s.ball)
-            local len = 18 + 44 * (s.full or 1)
-            Line(self.objLine, self.board, OX + b.x + s.ox * R, OY + b.y + s.oy * R, OX + b.x + s.ox * (R + len), OY + b.y + s.oy * (R + len), 2)
+            local len = OnCloth(b.x, b.y, s.ox, s.oy, R + 26 + 70 * (s.full or 1)) - R
+            Line(self.objLine, self.board, OX + b.x + s.ox * R, OY + b.y + s.oy * R, OX + b.x + s.ox * (R + len), OY + b.y + s.oy * (R + len), 3.5)
             self.objLine:SetVertexColor(min(1, col[1] + 0.25), min(1, col[2] + 0.25), min(1, col[3] + 0.25), legal and 0.9 or 0.35)
             -- and where the cue ball goes afterwards, with whatever spin is on it
             local fx, fy, fs = g:After(s, angle, power or 0.5, top or 0)
             if fs and fs > 12 then
-                local cl = min(64, 10 + fs * 0.16)
-                Line(self.cueLine, self.board, gx + fx * R, gy + fy * R, gx + fx * (R + cl), gy + fy * (R + cl), 1.5)
-                self.cueLine:SetVertexColor(1, 1, 1, 0.45)
+                local cl = OnCloth(s.x, s.y, fx, fy, R + min(80, 12 + fs * 0.2)) - R
+                Line(self.cueLine, self.board, gx + fx * R, gy + fy * R, gx + fx * (R + cl), gy + fy * (R + cl), 3)
+                self.cueLine:SetVertexColor(1, 1, 1, 0.5)
             else
                 self.cueLine:Hide()
             end
@@ -651,6 +846,16 @@ function UI:UpdateFX(el)
         self.banner:SetAlpha(min(1, self.bannerT * 2))
         if self.bannerT <= 0 then self.banner:Hide() end
     end
+    if self.quipT > 0 then
+        self.quipT = self.quipT - el
+        self.quip:SetAlpha(min(1, self.quipT * 1.5))
+        if self.quipT <= 0 then self.quip:Hide() end
+    end
+    for _, c in ipairs(self.cols) do
+        local was = c.bust.failed
+        c.bust:Tick(el)
+        if c.bust.failed and not was then self:RefreshHUD() end     -- no model after all: the picture instead
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -659,7 +864,7 @@ end
 function UI:IsBusy() return self.game.phase == "roll" or self.strike ~= nil or #self.sinks > 0 end
 
 function UI:Paused()
-    return (NS.Shell and NS.Shell:IsModal()) or self.card:IsShown() or self.menu:IsShown() or self.boardPanel:IsShown()
+    return (NS.Shell and NS.Shell:IsModal()) or self.card:IsShown() or self.menu:IsShown() or self.boardPanel:IsShown() or self.picker:IsShown()
 end
 
 -- the pointer in table units
@@ -688,6 +893,7 @@ function UI:AimAtNearest()
         end
     end
     self.angle = best and atan2(-(best.y - c.y), best.x - c.x) or pi / 2
+    self.aimTo = self.angle
 end
 
 -- Press on the table: the cue points at the pointer, and follows it for as long as you hold.
@@ -704,7 +910,7 @@ function UI:MouseDown(button)
         self.placing, self.lifted = true, true
         return
     end
-    self.aiming = true
+    self.aiming = {}
 end
 
 function UI:MouseUp(button)
@@ -729,6 +935,7 @@ function UI:BarDown(button)
     if not my then return end
     self.pulling = { y = my }
     self.power = 0
+    self.angle = self.aimTo       -- (the cue has finished swinging round by the time it is drawn back)
     if GameTooltip then GameTooltip:Hide() end
 end
 
@@ -746,12 +953,12 @@ end
 -- the wheel turns the aim a hair at a time
 function UI:Wheel(delta)
     if not self:MyShot() or self.placing then return end
-    self.angle = self.angle + (delta > 0 and 1 or -1) * ((IsShiftKeyDown and IsShiftKeyDown()) and 0.0008 or 0.004)
+    self.aimTo = self.aimTo + (delta > 0 and 1 or -1) * ((IsShiftKeyDown and IsShiftKeyDown()) and 0.0008 or 0.004)
 end
 
 function UI:OnKey(key) return false end
 
-function UI:UpdateMine()
+function UI:UpdateMine(el)
     local g = self.game
     local c = g:Cue()
     local mx, my = self:Cursor()
@@ -772,9 +979,25 @@ function UI:UpdateMine()
     elseif self.aiming then
         if not down then self.aiming = nil
         elseif mx and (mx - c.x) ^ 2 + (my - c.y) ^ 2 > 36 then
-            self.angle = atan2(-(my - c.y), mx - c.x)
+            -- the cue points at the pointer. With Shift held it turns a fifth as far as the pointer
+            -- swings instead, for the last hair of an aim.
+            local a = atan2(-(my - c.y), mx - c.x)
+            if IsShiftKeyDown and IsShiftKeyDown() then
+                if self.aiming.last then
+                    local d = a - self.aiming.last
+                    self.aimTo = self.aimTo + atan2(sin(d), cos(d)) * 0.2
+                end
+            else
+                self.aimTo = a
+            end
+            self.aiming.last = a
         end
     end
+    -- the cue swings round to where it is pointed instead of jumping there
+    local d = self.aimTo - self.angle
+    d = atan2(sin(d), cos(d))
+    if abs(d) < 0.0003 or NS.db.settings.reducedMotion or not el then self.angle = self.aimTo
+    else self.angle = self.angle + d * (1 - math.exp(-el * 22)) end
     self:DrawAim(self.angle, self.power, true, self.pulling and self.power or 0.5, self.top)
 end
 
@@ -865,7 +1088,20 @@ function UI:AfterShot(res)
         return
     end
     local you = res.who == "you"
-    local name = g.mode == "match" and Foe(g.foe).name or nil
+    local name = g.mode == "match" and (Foe(g.foe).short or Foe(g.foe).name) or nil
+    if g.mode == "match" then
+        -- what the regular makes of it
+        local potted = 0
+        for _, id in ipairs(res.potted or {}) do if id ~= 0 then potted = potted + 1 end end
+        if you then
+            if res.foul then self:Quip("yourfoul", "laugh")
+            elseif potted > 0 and not res.passed and math.random() < 0.6 then self:Quip("yourpot") end
+        else
+            if res.foul or res.passed then if math.random() < 0.7 then self:Quip("miss", res.foul and "rude" or nil) end
+            elseif potted > 0 then self:Quip("pot", "cheer") end
+        end
+        if you and potted > 0 and not res.foul then self.cols[1].bust:Emote("cheer") end
+    end
     if g.mode ~= "match" then
         if res.foul then self:Say(FOULS[res.foul] .. "  (+1 shot)", COLORS.red); W.SFX("lose", 0.3) end
     else
@@ -906,10 +1142,12 @@ function UI:ShowResult()
             if won then rec.w = rec.w + 1 else rec.l = rec.l + 1 end
         end
         W.SFX(won and "win" or "lose")
-        local name = Foe(g.foe).name
+        self:Quip(won and "lose" or "win", won and "cry" or "cheer")
+        self.cols[1].bust:Emote(won and "cheer" or "cry")
+        local name = Foe(g.foe).short or Foe(g.foe).name
         local buttons = { { "Rematch", function() self:Begin("match", { foe = g.foe }) end } }
         if won and g.foe < #Pool.FOES then
-            buttons[#buttons + 1] = { "Play " .. Foe(g.foe + 1).name, function() self:Begin("match", { foe = g.foe + 1 }) end }
+            buttons[#buttons + 1] = { "Play " .. (Foe(g.foe + 1).short or Foe(g.foe + 1).name), function() self:Begin("match", { foe = g.foe + 1 }) end }
         end
         buttons[#buttons + 1] = { "Menu", function() self:ShowMenu() end, "ghost" }
         -- how the frame ended, and (when the eight lost it) exactly why
@@ -997,7 +1235,7 @@ function UI:OnUpdate(el)
         elseif self.strike then
             self:StepStrike(el)
         elseif g.phase == "aim" then
-            if g.turn == "you" then self:UpdateMine() else self:UpdateFoe(el) end
+            if g.turn == "you" then self:UpdateMine(el) else self:UpdateFoe(el) end
         else
             self:HideAim()
         end
@@ -1061,13 +1299,18 @@ end
 
 -- face: "player" for your own portrait, a regular's key for theirs, nil for none
 function UI:FillColumn(c, title, sub, ids, lit, face)
-    if c.shown ~= (face or false) then
-        c.shown = face or false
+    -- who it is: their living model if the client can show one, a picture if not
+    local what = face == "player" and "player" or (face and face.npc) or nil
+    local live = what and c.bust:Set(what) and true or false
+    if not what then c.bust.what = nil; c.bust:Hide() end
+    local key = live and "live" or (face == "player" and "player" or (face and face.key) or false)
+    if c.shown ~= key then
+        c.shown = key
         local ok = false
-        if face == "player" then
+        if key == "player" then
             if SetPortraitTexture then ok = pcall(SetPortraitTexture, c.face, "player"); c.face:SetTexCoord(0, 1, 0, 1) end
-        elseif face then
-            c.face:SetTexture(W.MEDIA .. "pool\\foe_" .. face); c.face:SetTexCoord(0.08, 0.92, 0.04, 0.88)
+        elseif key and key ~= "live" then
+            c.face:SetTexture(ART .. "foe_" .. (face.art or "barkeep")); c.face:SetTexCoord(0.08, 0.92, 0.04, 0.88)
             ok = true
         end
         c.face:SetShown(ok); c.ring:SetShown(ok)
@@ -1103,10 +1346,10 @@ function UI:RefreshHUD()
         local foe = Foe(g.foe)
         local rec = self:Record(g.foe)
         self.modeText:SetText("EIGHT-BALL")
-        self.nameText:SetText(g.phase == "over" and "Frame over" or (g.turn == "you" and (self.placing and "Ball in hand" or "Your shot") or (foe.name .. " to shoot")))
+        self.nameText:SetText(g.phase == "over" and "Frame over" or (g.turn == "you" and (self.placing and "Ball in hand" or "Your shot") or ((foe.short or foe.name) .. " to shoot")))
         self.scoreText:SetText(("%d - %d"):format(rec.w, rec.l))
         self.rightLabel:SetText("AGAINST")
-        self.rightValue:SetText((foe.name:gsub("^The ", "")))
+        self.rightValue:SetText(foe.short or foe.name)
         local function todo(who)
             local kind = g.group[who]
             if not kind then return nil, "Open table" end
@@ -1119,7 +1362,7 @@ function UI:RefreshHUD()
         local ids, sub = todo("you")
         self:FillColumn(left, "YOU", sub, ids, g.turn == "you" and g.phase ~= "over", "player")
         ids, sub = todo("foe")
-        self:FillColumn(right, foe.name:gsub("^The ", ""):upper(), sub, ids, g.turn == "foe" and g.phase ~= "over", foe.key)
+        self:FillColumn(right, (foe.short or foe.name):upper(), sub, ids, g.turn == "foe" and g.phase ~= "over", foe)
     else
         local daily = g.mode == "daily"
         self.modeText:SetText(daily and "DAILY TABLE" or "SOLO TABLE")
@@ -1152,6 +1395,7 @@ function UI:Begin(mode, opts)
     if self.card:IsShown() then self.card:Hide() end
     if self.menu:IsShown() then self.menu:Hide() end
     if self.boardPanel:IsShown() then self.boardPanel:Hide() end
+    if self.picker:IsShown() then self.picker:Hide() end
     local g = self.game
     self.ai, self.pulling, self.aiming, self.lifted, self.finishPending, self.toldEight = nil, nil, nil, nil, nil, nil
     self.power = 0
@@ -1173,7 +1417,12 @@ function UI:Begin(mode, opts)
     self:FaceBalls()
     self:Save()
     W.SFX("launch")
-    if g.mode == "match" then self:Say("Your break", COLORS.gold, 1.8)
+    self.quip:Hide(); self.quipT = 0
+    if g.mode == "match" then
+        self.db.foe = g.foe
+        self:Say("Your break", COLORS.gold, 1.8)
+        self:RefreshHUD()
+        self:Quip("hello", "talk")
     elseif g.shots == 0 then self:Say(g.mode == "daily" and "Today's table" or "Your break", COLORS.gold, 1.8) end
     self:RefreshHUD()
 end
@@ -1216,36 +1465,55 @@ function UI:ShowMenu()
     local db = self.db
     local d = self:Daily()
     local playing = g.phase == "aim"
-    local recs = {}
-    for i, foe in ipairs(Pool.FOES) do
+    local won, lost, beaten = 0, 0, 0
+    for i in ipairs(Pool.FOES) do
         local r = self:Record(i)
-        recs[#recs + 1] = ("%s |cffffffff%d-%d|r"):format(foe.name:gsub("^The ", ""), r.w, r.l)
+        won, lost = won + r.w, lost + r.l
+        if r.w > 0 then beaten = beaten + 1 end
     end
     local lines = {
-        "Frames won and lost:  " .. table.concat(recs, "    "),
+        ("Frames: |cffffffff%d|r won, |cffffffff%d|r lost    Regulars beaten: |cffffffff%d|r of %d"):format(won, lost, beaten, #Pool.FOES),
         ("Solo table best: |cffffffff%s|r"):format(db.bestSolo > 0 and (db.bestSolo .. " shots") or "-"),
         ("Today's Daily Table: %s"):format((d.best or 0) > 0 and ("cleared in |cffffffff" .. d.best .. "|r shots") or (d.run and "under way" or "not played yet")),
     }
     local rl = NS.Social:RankLine("pld", d.date)
     if rl then lines[#lines + 1] = "Daily: " .. rl end
+    local last = max(1, min(#Pool.FOES, db.foe or 1))
     local buttons = {}
     if playing then buttons[#buttons + 1] = { "Resume", function() end } end
-    for i, foe in ipairs(Pool.FOES) do
-        buttons[#buttons + 1] = { "Play " .. foe.name, function() self:Begin("match", { foe = i }) end, playing and "ghost" or nil }
-    end
+    buttons[#buttons + 1] = { "Play " .. (Foe(last).short or Foe(last).name), function() self:Begin("match", { foe = last }) end, playing and "ghost" or nil }
+    buttons[#buttons + 1] = { "Choose opponent", function() self:ShowPicker() end, "ghost" }
     buttons[#buttons + 1] = { "Solo table", function() self:Begin("solo") end, "ghost" }
-    if #buttons < 6 and not (playing and g.mode == "daily") then
+    if not (playing and g.mode == "daily") then
         buttons[#buttons + 1] = { d.run and "Continue daily" or "Daily Table", function() self:Begin("daily") end }
-    elseif not (playing and g.mode == "daily") then
-        -- six is all the menu holds: while a frame is going, the daily takes the solo table's place
-        buttons[#buttons] = { d.run and "Continue daily" or "Daily Table", function() self:Begin("daily") end }
     end
     local options = NS.CommonOptions()
     table.insert(options, 1, { "Alliance and Horde balls (off: solids and stripes)", function() return db.balls ~= "classic" end,
         function(v) db.balls = v and "faction" or "classic"; SET = db.balls; self:RefreshHUD() end })
     self.menu:Open({
-        title = "Tavern Pool", sub = "Eight-ball against the regulars", icon = W.TAVERN .. "tok_pool",
+        title = "Tavern Pool", sub = "Eight-ball against the regulars of Azeroth", icon = W.TAVERN .. "tok_pool",
         color = TINT, lines = lines, buttons = buttons, options = options,
+    })
+end
+
+-- who to play: the six regulars, each in the flesh, with how you stand against them
+function UI:ShowPicker()
+    if self.menu:IsShown() then self.menu:Hide() end
+    local items = {}
+    for i, foe in ipairs(Pool.FOES) do
+        local r = self:Record(i)
+        items[i] = {
+            key = i, name = foe.name, npc = foe.npc, icon = ART .. "foe_" .. (foe.art or "barkeep"), coords = { 0.08, 0.92, 0.04, 0.88 },
+            line = foe.blurb, desc = ("%s\nYou have won %d and lost %d against %s."):format(foe.blurb, r.w, r.l, foe.short or foe.name),
+            tag = (r.w + r.l > 0) and ("|cffffcc40%d|r - |cffc8c8d0%d|r"):format(r.w, r.l) or nil,
+        }
+    end
+    self.picker:Open({
+        title = "Choose your opponent", sub = "The regulars, weakest first. Click one to rack up.", color = TINT,
+        selected = max(1, min(#Pool.FOES, self.db.foe or 1)),
+        onPick = function(key) self.picker:Hide(); self:Begin("match", { foe = key }) end,
+        onClose = function() self:ShowMenu() end,
+        items = items,
     })
 end
 
@@ -1272,7 +1540,7 @@ function UI:ShowHelp()
     self.card:Open({
         title = "Tavern Pool", color = TINT,
         body = table.concat({
-            "|cffffcc40Aim|r: press on the table and the cue points at the pointer. Hold and move to swing it round; it stays where you leave it. The line shows what the cue ball will strike and which way that ball sets off. The mouse wheel turns the aim a hair (Shift for a finer hair).",
+            "|cffffcc40Aim|r: press on the table and the cue swings round to point at the pointer. Hold and move to keep turning it; it stays where you leave it. For the last hair of an aim hold |cffffcc40Shift|r while you move (the cue turns a fifth as far), or use the mouse wheel. The lines show what the cue ball will strike, which way that ball sets off, and where the cue ball goes afterwards.",
             "",
             "|cffffcc40Shoot|r: press on the |cffffcc40power bar|r (left), draw the cue down and let go. The further you draw it, the harder the shot. Push it back up, or right-click, to let the cue down without shooting.",
             "",

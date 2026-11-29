@@ -12,7 +12,7 @@ Tavern Talk with the latest scores from your friends and guild.
 | **High Tinker Pinball** | Gnome-engineered pinball in Tinker Town, with jobs from Mekkatorque, gizmos and a 3-ball Air Show. |
 | **Jewelcrafter's Bench** | Match-3 gem cutting: Work Orders (a campaign with stars), a Daily Commission everyone plays, and 90-second Gem Rush. |
 | **Orb Cannon** | Fire orbs into the ceiling, match three of a kind and bring whole clusters down. Endless waves and a Daily Salvo everyone plays. |
-| **Tavern Pool** | Eight-ball against three tavern regulars, with real ball physics. A Solo table and a Daily Table everyone plays, fewest shots wins. |
+| **Tavern Pool** | Eight-ball against six Warcraft regulars, from Hogger to Sylvanas, with real ball physics. A Solo table and a Daily Table everyone plays, fewest shots wins. |
 | **Death Roll** | One-on-one death rolls with a wager, played out as a fight in the Brawler's Pit. |
 
 Every game opens on its own menu: play or resume, pick your hero / gryphon / table crew / ball and putter / bench cloth,
@@ -31,9 +31,9 @@ anything left hanging from nothing falls. Falling orbs are worth far more, so cu
 
 ## Tavern Pool
 The table stands the long way up and you shoot from the bottom.
-- **Aim:** press on the table and the cue points at the pointer. Hold and move to swing it round; it stays where you
-  leave it. The line shows what the cue ball will strike and which way that ball sets off.
-  The mouse wheel turns the aim a hair (hold Shift for a finer one).
+- **Aim:** press on the table and the cue swings round to point at the pointer. Hold and move to keep turning it; it
+  stays where you leave it. Hold Shift while you move for fine work (the cue turns a fifth as far), or use the mouse
+  wheel. The lines show what the cue ball will strike, which way that ball sets off, and where the cue ball goes next.
 - **Shoot:** press on the **power bar** (left of the table), draw the cue down and let go. The further you draw it, the
   harder the shot, and the cue on the table comes back just as far. Push it back up, or right-click, to let the cue down
   without shooting.
@@ -46,7 +46,10 @@ The table stands the long way up and you shoot from the bottom.
   Pot one of yours and you shoot again. A foul (the cue ball down a pocket, nothing struck, the wrong ball struck first)
   gives the other player the cue ball in hand. Potting the eight before your seven are down, in the same
   shot as your last ball, or on a foul (a scratch, or another ball struck first) loses the frame, and the card says which.
-- Three regulars: the Barkeep, the Brawler and the Hustler.
+- Six regulars to play, weakest first: Hogger, Mankrik, Gazlowe, Magni Bronzebeard, Jaina Proudmoore and Lady Sylvanas.
+  Each is shown as the game's own living model, as is your own character, and each has a thing or two to say.
+- Pockets have angled jaws, so a ball that catches the inside of one is turned in, and a struck ball leaves exactly
+  along the line the guide shows.
 - **Solo table** and **Daily Table:** clear every ball in as few shots as you can; a foul costs a shot.
 
 ## Jewelcrafter's Bench
