@@ -36,8 +36,10 @@ UI.GAMES = {
       art = "key_runes", mx = 0.5, my = 0.70, tx = 0.62, ty = 0.72, tz = 0.56, board = "rb" },
     { key = "putt", name = "Gryphon Greens", tag = "Mini golf against the clock.",
       art = "key_greens", mx = 0.5, my = 0.40, tx = 0.60, ty = 0.36, tz = 0.56, board = "putt", daily = true },
+    { key = "orbs", name = "Orb Cannon", tag = "Fire, match three, bring them down.",
+      art = "key_orbs", mx = 0.5, my = 0.42, tx = 0.50, ty = 0.60, tz = 0.62, board = "obd", daily = true },
 }
--- games still being built would stand on the floor under dust sheets (none: the two that are here
+-- games still being built would stand on the floor under dust sheets (none: the three that are here
 -- get all the attention)
 UI.SOON = {}
 UI.PER_PAGE = 6
@@ -713,6 +715,9 @@ function UI:Played(g)
     elseif g.key == "putt" then
         local s = db.putt or {}
         return (s.holes or 0) > 0 or (s.rounds or 0) > 0 or (s.dailies or 0) > 0
+    elseif g.key == "orbs" then
+        local o = db.orbs or {}
+        return (o.games or 0) > 0 or o.run ~= nil
     end
     return true
 end
@@ -726,6 +731,13 @@ function UI:CardStat(g)
     elseif g.key == "putt" then
         local d = db.putt and db.putt.daily and db.putt.daily[Today()]
         return d and d.best and ("Today " .. NS.Putt.FormatTime(d.best)) or "Daily not played", "putt", Today()
+    elseif g.key == "orbs" then
+        local O = NS.OrbsUI
+        local d = O.db and O:Daily()
+        local o = db.orbs or {}
+        if d and (d.best or 0) > 0 then return "Today " .. W.Short(d.best), "obd", Today() end
+        if o.run then return ("Wave %d  |  %s"):format(o.run.level or 1, W.Short(o.run.score or 0)), "obd", Today() end
+        return (o.best or 0) > 0 and ("Best " .. W.Short(o.best)) or "Load the cannon", "obd", Today()
     end
     return ""
 end
@@ -863,6 +875,15 @@ function UI:Specials()
         done = pd and pd.best and NS.Putt.FormatTime(pd.best),
         say = ("Today's %sGryphon Greens|r course is %s. Everyone plays the same holes, fastest time wins."):format(NAME, cname),
         go = function() NS.Shell:SelectTab("putt") end }
+    -- Orb Cannon's Daily Salvo
+    local O = NS.OrbsUI
+    local obd = O and O.db and O:Daily()
+    if obd then
+        out[#out + 1] = { kind = "daily", key = "orbs", text = "Daily Salvo", title = "Daily Salvo", blurb = "Same board for everyone. Clear it in few shots.",
+            done = (obd.best or 0) > 0 and W.Short(obd.best),
+            say = ("The %sDaily Salvo|r at the Orb Cannon: one board for everyone. Clear it in as few shots as you can."):format(NAME),
+            go = function() NS.Shell:SelectTab("orbs"); if O.Begin then O:Begin("daily") end end }
+    end
     -- the board has four lines: the flight comes first, then the dailies still open, then the
     -- ones already played
     if #out > 4 then
@@ -910,7 +931,7 @@ end
 ---------------------------------------------------------------------------
 -- Tavern Talk: the latest results from your friends and guild, pinned to the notice board
 ---------------------------------------------------------------------------
-local BOARD_NAMES = { rb = "Rune Breaker", putt = "the Greens daily" }
+local BOARD_NAMES = { rb = "Rune Breaker", putt = "the Greens daily", ob = "Orb Cannon", obd = "the Daily Salvo" }
 
 function UI:BuildTalk(f)
     local t = CreateFrame("Button", nil, f)
@@ -1047,7 +1068,7 @@ function UI:OnShow()
     self:RefreshPortrait()
     if NS.Social then
         -- ask around for today's dailies so the talk and ranks are fresh
-        for _, g in ipairs({ "putt" }) do pcall(NS.Social.Query, NS.Social, g, Today()) end
+        for _, g in ipairs({ "putt", "obd" }) do pcall(NS.Social.Query, NS.Social, g, Today()) end
     end
     self.refreshT = 2
     self.mqT = 0

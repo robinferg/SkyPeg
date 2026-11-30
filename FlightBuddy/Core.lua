@@ -19,6 +19,7 @@ local DEFAULTS = {
     flightTimes = {},
     peg = { best = 0, stats = { shots = 0, levels = 0, bestShot = 0 }, seenHelp = false },
     putt = {},
+    orbs = {},
     boards = {},
 }
 
@@ -43,13 +44,14 @@ local function Setup()
     Merge(db, DEFAULTS)
     NS.db = db
     -- games read shared settings through their own sub-table (never saved twice)
-    for _, k in ipairs({ "peg", "putt" }) do
+    for _, k in ipairs({ "peg", "putt", "orbs" }) do
         setmetatable(db[k], { __index = function(_, key) if key == "settings" then return db.settings end end })
     end
     NS.Social:Init(db)
     if NS.Versus then NS.Versus:Init(db.putt or db) end
     NS.Peg:Init(db.peg)
     NS.PuttUI:Init(db.putt)
+    NS.OrbsUI:Init(db.orbs)
     NS.Shell:Init(db)
 end
 
@@ -236,7 +238,7 @@ end)
 local function Help()
     NS.Print("commands:")
     print("  |cffffcc40/fb|r  open or close Flight Buddy")
-    print("  |cffffcc40/fb golf|r, |cffffcc40/fb runes|r  jump to a game")
+    print("  |cffffcc40/fb golf|r, |cffffcc40/fb runes|r, |cffffcc40/fb orbs|r  jump to a game")
     print("  |cffffcc40/fb options|r  settings (auto-open on flights, sharing, sound, size...)")
     print("  |cffffcc40/fb test|r  preview the take-off prompt")
     print("  |cffffcc40/fb resetpos|r  move the window back to the middle")
@@ -244,6 +246,7 @@ end
 
 local TAB_ALIASES = { peg = "peg", skypeg = "peg", peggle = "peg", rune = "peg", runes = "peg", runebreaker = "peg",
     putt = "putt", golf = "putt", greens = "putt",
+    orbs = "orbs", orb = "orbs", cannon = "orbs", bubble = "orbs", bubbles = "orbs",
     home = "home", tavern = "home" }
 
 local function Slash(msg, forceTab)

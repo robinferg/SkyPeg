@@ -15,13 +15,14 @@ Shell.TABS = {
     { key = "home", full = "Tavern", tip = "The common room: every game, today's specials and the latest talk", tok = "tok_home",  label = "Tavern", icon = "Interface\\Icons\\INV_Drink_04", sub = "The common room", neon = { 1.0, 0.8, 0.4 } },
     { key = "peg", full = "Rune Breaker", tip = "Shatter runes with Warcraft heroes", tok = "tok_runes", short = "Runes",   label = "Rune Breaker", icon = "Interface\\Icons\\INV_Misc_Rune_01", sub = "Rune Breaker", neon = { 1.0, 0.55, 0.15 } },
     { key = "putt", full = "Gryphon Greens", tip = "Mini golf against the clock", tok = "tok_greens",  label = "Greens",    icon = "Interface\\Icons\\INV_Misc_Orb_01",        sub = "Daily putt", daily = true, neon = { 0.35, 0.95, 0.45 } },
+    { key = "orbs", full = "Orb Cannon", tip = "Fire orbs, match three, bring the ceiling down", tok = "tok_orbs", label = "Orb Cannon", short = "Orbs", icon = W.TAVERN .. "tok_orbs", fullIcon = true, sub = "Orb Cannon", daily = true, neon = { 0.75, 0.5, 1.0 } },
 }
 
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 
 function Shell:Init(db)
     self.db = db
-    self.mods = { home = NS.Home, peg = NS.Peg, putt = NS.PuttUI }
+    self.mods = { home = NS.Home, peg = NS.Peg, putt = NS.PuttUI, orbs = NS.OrbsUI }
 end
 
 function Shell:IsShown() return self.frame and self.frame:IsShown() end

@@ -1,13 +1,14 @@
 # Flight Buddy
 
-Two games for World of Warcraft flight paths, and nothing else: **Gryphon Greens** mini golf and **Rune Breaker**.
-It pops up when you take off and opens on the **Tavern**: today's specials on the chalkboard, the two games, your
+Three games for World of Warcraft flight paths, and nothing else: **Gryphon Greens** mini golf, **Rune Breaker** and **Orb Cannon**.
+It pops up when you take off and opens on the **Tavern**: today's specials on the chalkboard, the three games, your
 patron title, and Tavern Talk with the latest scores from your friends and guild.
 
 | Game | What it is |
 |---|---|
 | **Gryphon Greens** | Top-down mini golf against the clock, with greens that roll and break. |
 | **Rune Breaker** | Pick a Warcraft hero (Thrall, Jaina, Rexxar, Magni, Sylvanas, Tyrande, Vol'jin, Bolvar, Cairne), shatter the fire crystals, set off Bloodlust. |
+| **Orb Cannon** | Fire orbs into the ceiling, match three of a kind and bring whole clusters down. Endless waves and a Daily Salvo everyone plays. |
 
 Each game opens on its own menu: play or resume, pick your hero or your ball and putter, leaderboards, how to play,
 and options.
@@ -23,7 +24,7 @@ Unzip so you have `World of Warcraft\_forever_\Interface\AddOns\FlightBuddy\Flig
 | `/fb options` | Flight behaviour (open / ask / off), close on landing, score sharing, realm boards, sound, reduced motion, window size |
 | `/fb test` | Preview the take-off prompt |
 | `/fb resetpos` | Move the window back to the centre |
-| `/golf`, `/rune` | Straight to a game |
+| `/golf`, `/rune`, `/fb orbs` | Straight to a game |
 
 ## Gryphon Greens
 Click and drag back from anywhere, like a slingshot, then let go to putt. The dotted line shows your aim, and over
@@ -74,6 +75,17 @@ Slopes and boost pads are marked with arrows. A hazard that hits a resting ball 
 ### Flight rounds (new in 1.6.0)
 
 Every flight path has its own round of Gryphon Greens. Pick a destination at the flight master and the round is built for that route: the longer the flight, the more holes (1 to 9), starting with holes from the land you take off over and ending with holes from where you land. Everyone flying the same route gets the same holes, so each route has its own record and its own leaderboard. Sink the last putt before your gryphon touches down for a "Landed it" bonus of 5 seconds. Every route you fly is added to your Flight Log (in the Gryphon Greens menu), where you can play it any time, in a city or at the forge, and its record counts wherever you play it. Only the landing bonus needs you to be in the air.
+
+## Orb Cannon
+Aim with the pointer and click to fire; orbs bank off the side walls. Three or more of a kind that touch burst, and
+anything left hanging from nothing falls. Falling orbs are worth far more, so cut big clusters off at the top.
+- **Right-click** (or click the waiting orb) to swap it into the cannon.
+- A shot that bursts nothing is a **miss**. Run out of misses and the ceiling comes down a row; it is over when the orbs
+  reach the red line.
+- Bursting shots in a row build a **streak** multiplier. Four in a row loads a **Prismatic Orb** (matches anything);
+  dropping six at once loads a **Goblin Bomb**.
+- **Daily Salvo:** one board for everyone. Clear it in as few shots as you can.
+- The game is saved after every shot.
 
 ## Leaderboards
 Every game has leaderboards for your **Friends**, your **Guild** and your whole **Realm**, for today and all time.

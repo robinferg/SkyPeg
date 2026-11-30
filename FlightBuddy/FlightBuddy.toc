@@ -1,6 +1,6 @@
 ## Interface: 16001, 11507, 20505, 30405, 40402, 50500, 110207, 120001
 ## Title: Flight |cffff9e2eBuddy|r
-## Notes: Two games for your flight paths: Gryphon Greens mini golf and Rune Breaker. /fb
+## Notes: Three games for your flight paths: Gryphon Greens mini golf, Rune Breaker and Orb Cannon. /fb
 ## Author: Robin Ferguson
 ## Version: 3.0.0
 ## SavedVariables: FlightBuddyDB
@@ -31,5 +31,7 @@ Picker.lua
 Home.lua
 PegUI.lua
 PuttUI.lua
+Orbs.lua
+OrbsUI.lua
 Shell.lua
 Core.lua

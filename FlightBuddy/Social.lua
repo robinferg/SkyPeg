@@ -18,6 +18,7 @@ local REALM_CHANNEL = "FlightBuddyLB"
 Social.GAMES = {
     putt = "low",
     rb = "high",
+    ob = "high", obd = "high",
 }
 -- Gryphon Greens quick rounds: one board per course (best time, lower wins)
 for _, k in ipairs({ "human", "dwarf", "gnome", "nelf", "orc", "troll", "undead", "mulgore", "arathi", "tour" }) do
