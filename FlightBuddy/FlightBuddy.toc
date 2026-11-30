@@ -11,6 +11,7 @@ Widgets.lua
 Game.lua
 Levels.lua
 Putt.lua
+PuttSketch.lua
 PuttHoles.lua
 PuttCourse_human.lua
 PuttCourse_dwarf.lua
@@ -21,6 +22,7 @@ PuttCourse_orc.lua
 PuttCourse_troll.lua
 PuttCourse_undead.lua
 PuttCourse_arathi.lua
+PuttCourse_elwynn.lua
 PuttHard.lua
 Social.lua
 Versus.lua

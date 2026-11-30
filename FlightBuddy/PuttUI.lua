@@ -453,7 +453,7 @@ function UI:StartCourse(kind, key)
     if V:Busy() then V:Leave() end
     local seed = kind == "daily" and DayNum(Today()) or ((time() % 100000) * 7 + floor(GetTime() * 100) % 97)
     local course = Putt.MakeCourse(kind, seed, kind ~= "daily" and key or nil)
-    self.db.lastQuick = kind ~= "daily" and key or self.db.lastQuick
+    if kind ~= "test" then self.db.lastQuick = kind ~= "daily" and key or self.db.lastQuick end
     self.game:Start(course)
     self:RenderHole()
     W.Sound("IG_QUEST_LIST_OPEN")
@@ -545,6 +545,7 @@ function UI:RenderHole()
         self.cup:Hide(); self.cupShadow:Hide(); self.pole:Hide(); self.poleShadow:Hide(); self.flag:Hide(); self.tee:Hide()
         self.ballTex:Hide(); self.ballGlow:Hide(); self.ballShadow:Hide()
         self.voidBg:SetColorTexture(0.08, 0.12, 0.10, 1)
+        self:RenderSketch(nil)
         self:RenderSurface(nil)
         self:RefreshHUD(true)
         return
@@ -555,7 +556,14 @@ function UI:RenderHole()
     self.tint:SetVertexColor(th.grass[1], th.grass[2], th.grass[3], 0.25)
     self.liquids = {}
     local painted = h.art ~= nil
-    if painted then
+    -- a hole given as shapes (PuttSketch.lua) has no picture: the game draws its green, sand, water and kerb
+    local sketch = h.sketch ~= nil and not painted
+    self:RenderSketch(sketch and h or nil)
+    if sketch then
+        self.art:Hide()
+        for _, t in ipairs(self.mapTiles) do t:Hide() end
+        self.mapDim:SetAlpha(0)
+    elseif painted then
         self.art:SetTexture(W.MEDIA .. h.art)
         if h.mirror then self.art:SetTexCoord(1, 0, 0, 1) else self.art:SetTexCoord(0, 1, 0, 1) end
         self.art:Show()
@@ -567,7 +575,7 @@ function UI:RenderHole()
         self:RenderMap(h)
     end
     local arrowN = 0
-    for i, t in ipairs(painted and {} or self.cells) do
+    for i, t in ipairs((painted or sketch) and {} or self.cells) do
         local ch = h.cells[i]
         local col, row = (i - 1) % P.COLS, floor((i - 1) / P.COLS)
         if ch then
@@ -602,7 +610,7 @@ function UI:RenderHole()
             self.cellShadows[i]:Hide()
         end
     end
-    if painted then
+    if painted or sketch then
         for i, t in ipairs(self.cells) do t:Hide(); self.cellShadows[i]:Hide() end
         -- slopes and boost pads are only faintly painted: mark them with arrows so nothing pushes
         -- the ball around invisibly
@@ -675,7 +683,7 @@ function UI:RenderHole()
         self.flow = nil
     end
     -- rails with drop shadows (vertical rails reuse the texture rotated 90 degrees)
-    for i, w in ipairs(painted and {} or h.walls) do
+    for i, w in ipairs((painted or sketch) and {} or h.walls) do
         local t = self.wallTex[i]
         if not t then
             t = W.Tex(cv, "ARTWORK", "rail", -2)
@@ -841,6 +849,10 @@ function UI:RenderSurface(h)
             return ground(x, y) and ground(x - m, y) and ground(x + m, y) and ground(x, y - m) and ground(x, y + m)
         end
         local Height, Lie = Putt.Height, Putt.Lie
+        -- a green with its own feel (PuttSketch holes) has far steeper ground than the painted ones:
+        -- its relief, its contour lines and its beads are scaled to match
+        local F = Putt.FeltOf(h)
+        local steep = h.felt and true or false
         -- relief: one soft patch per sample, light or dark
         local span = max(1, g.hi - g.lo)
         local mid = (g.hi + g.lo) / 2
@@ -853,6 +865,7 @@ function UI:RenderSurface(h)
                     -- downhill towards the top left = facing the light
                     local lit = -(ax + ay) * 0.7071 / 140
                     local al = abs(lit)
+                    if steep then al = al / (al + 2.2) * 1.25 end     -- eases off: the steepest banks still show their shape
                     if al > 1 then al = 1 end
                     al = al ^ 0.7
                     local v = (lit < 0 and -al or al) * 0.9 + (Height(h, x, y) - mid) / span * tallK * 0.6
@@ -874,7 +887,7 @@ function UI:RenderSurface(h)
         end
         -- contour lines, as on a map: every line is the same step in height, so lines crowd
         -- together where the green is steep and spread out where it is gentle
-        local EVERY, M = 1500, 12
+        local EVERY, M = steep and 5000 or 1500, 12
         local SH, list = Putt.SurfaceHeight, h.surface
         local function line(x1, y1, x2, y2)
             local dx, dy = x2 - x1, y2 - y1
@@ -898,7 +911,9 @@ function UI:RenderSurface(h)
                     local lo, hi = min(a, b, c, d), max(a, b, c, d)
                     if hi - lo > 1 then
                         for lv = math.ceil(lo / EVERY), floor(hi / EVERY) do
-                            local L = lv * EVERY + 0.37   -- a hair off round heights, so a level green on a line draws nothing
+                            -- a hair off round heights, so a level green on a line draws nothing (on steep
+                            -- sketched greens half a step off, so no line runs round the foot of every rise)
+                            local L = lv * EVERY + (steep and EVERY * 0.5 or 0.37)
                             local px, py, n = {}, {}, 0
                             if (a < L) ~= (b < L) then n = n + 1; px[n], py[n] = x + M * (L - a) / (b - a), y end
                             if (b < L) ~= (c < L) then n = n + 1; px[n], py[n] = x + M, y + M * (L - b) / (c - b) end
@@ -917,7 +932,8 @@ function UI:RenderSurface(h)
         -- motion they stand still, so they are little chevrons that point downhill instead.
         local beads, row = {}, 0
         local GAP = 24
-        local decel = Putt.C.DECEL * Putt.C.HOLD + 9     -- no ball stops on anything steeper than this: those beads glow orange
+        local decel = F.hold + 9 * F.k     -- no ball stops on anything steeper than this: those beads glow orange
+        local least = 9 * F.k
         local still = NS.db.settings.reducedMotion
         self.beadPool = self.beadPool or {}
         local bp = self.beadPool
@@ -927,7 +943,7 @@ function UI:RenderSurface(h)
                 if inside(x, y, 7) then
                     local ax, ay = Lie(h, x, y)
                     local m = sqrt(ax * ax + ay * ay)
-                    if m >= 9 then
+                    if m >= least then
                         local dx, dy = ax / m, ay / m
                         local hot = min(1.3, m / decel)
                         local n = #beads + 1
@@ -1005,6 +1021,122 @@ local function Bar(t, cv, x1, y1, x2, y2, thick)
     t:SetSize(len, thick)
     t:SetPoint("CENTER", cv, "TOPLEFT", (x1 + x2) / 2, -(y1 + y2) / 2)
     if t.SetRotation then t:SetRotation(atan2(-dy, dx)) end
+end
+
+---------------------------------------------------------------------------
+-- A hole given as shapes (PuttSketch.lua), drawn by the game: the green and whatever lies on it as
+-- flat colour, a rim round every sand trap and pond, and a stone kerb along the edge. Laid out once
+-- per hole. The lie of the land is drawn over it by RenderSurface, the same as on a painted hole.
+---------------------------------------------------------------------------
+local SKETCH = {
+    rough = { 0.11, 0.21, 0.11 },
+    grass = { 0.31, 0.58, 0.26 },
+    kerb = { 0.80, 0.76, 0.68 },
+    fill = { s = { 0.91, 0.81, 0.56 }, w = { 0.20, 0.50, 0.80 }, i = { 0.80, 0.93, 1.00 }, n = { 0.93, 0.95, 0.98 },
+             l = { 0.95, 0.42, 0.12 }, x = { 0.45, 0.80, 0.22 }, g = { 0.36, 0.48, 0.20 }, p = { 0.10, 0.09, 0.08 } },
+    rim = { s = { 0.62, 0.50, 0.28 }, w = { 0.09, 0.28, 0.50 }, i = { 0.52, 0.72, 0.88 }, n = { 0.70, 0.74, 0.82 },
+            l = { 0.45, 0.14, 0.05 }, x = { 0.20, 0.42, 0.10 }, g = { 0.20, 0.28, 0.10 }, p = { 0.30, 0.27, 0.24 } },
+}
+function UI:RenderSketch(h)
+    local cv = self.canvas
+    self.skFill, self.skLine = self.skFill or {}, self.skLine or {}
+    local fills, lines = self.skFill, self.skLine
+    local nf, nl = 0, 0
+    if h then
+        self.voidBg:SetColorTexture(SKETCH.rough[1], SKETCH.rough[2], SKETCH.rough[3], 1)
+        local res, cols, rows = h.res, h.gridCols, h.gridRows
+        -- flat colour in strips, one per run of the same ground along a row; a strip that is the same
+        -- from one row to the next is one taller strip
+        local function strips(want, colour, sub, grow)
+            local open = {}
+            for row = 1, rows + 1 do
+                local line = h.grid[row] or ""
+                local now = {}
+                local c = 1
+                while c <= cols do
+                    local ch = line:sub(c, c)
+                    if ch ~= "" and want(ch) then
+                        local c0 = c
+                        while c < cols and want(line:sub(c + 1, c + 1)) and (colour or line:sub(c + 1, c + 1) == ch) do c = c + 1 end
+                        local key = c0 * 1000 + c
+                        local o = open[key]
+                        if o and o.ch == ch then o.r1 = row; now[key] = o
+                        else now[key] = { c0 = c0, c1 = c, r0 = row, r1 = row, ch = ch } end
+                    end
+                    c = c + 1
+                end
+                for key, o in pairs(open) do
+                    if now[key] ~= o then
+                        local col = colour or SKETCH.fill[o.ch] or SKETCH.grass
+                        nf = nf + 1
+                        local t = fills[nf]
+                        if not t then t = cv:CreateTexture(nil, "BACKGROUND"); fills[nf] = t end
+                        t:SetDrawLayer("BACKGROUND", sub)
+                        t:SetColorTexture(col[1], col[2], col[3], 1)
+                        t:ClearAllPoints()
+                        t:SetPoint("TOPLEFT", cv, "TOPLEFT", (o.c0 - 1) * res - grow, -((o.r0 - 1) * res - grow))
+                        t:SetPoint("BOTTOMRIGHT", cv, "TOPLEFT", o.c1 * res + grow, -(o.r1 * res + grow))
+                        t:Show()
+                    end
+                end
+                open = now
+            end
+        end
+        -- the green under everything (a touch oversize: the kerb covers the overlap, and no gap shows)
+        strips(function(ch) return ch ~= " " end, SKETCH.grass, -6, 2)
+        -- then whatever lies on it
+        strips(function(ch) return ch ~= " " and SKETCH.fill[ch] ~= nil end, nil, -5, 0.3)
+        local function line(x1, y1, x2, y2, thick, layer, sub, r, g, b, a)
+            local dx, dy = x2 - x1, y2 - y1
+            local len = sqrt(dx * dx + dy * dy)
+            if len < 0.05 then return end
+            nl = nl + 1
+            local t = lines[nl]
+            if not t then t = W.Tex(cv, "ARTWORK", "pill", 0); lines[nl] = t end
+            t:SetDrawLayer(layer, sub)
+            t:ClearAllPoints()
+            t:SetSize(len + thick * 0.8, thick)
+            t:SetPoint("CENTER", cv, "TOPLEFT", (x1 + x2) / 2, -(y1 + y2) / 2)
+            if t.SetRotation then t:SetRotation(atan2(-dy, dx)) end
+            t:SetVertexColor(r, g, b, a or 1)
+            t:Show()
+        end
+        -- a rim round each sand trap and pond
+        local PW = Putt.C.W
+        for _, rim in ipairs(h.sketch.rims or {}) do
+            local ch = rim.t
+            if h.mirror and ch == "<" then ch = ">" elseif h.mirror and ch == ">" then ch = "<" end
+            local c = SKETCH.rim[ch] or SKETCH.rough
+            local sg = rim.segs
+            for i = 1, #sg, 4 do
+                local x1, x2 = sg[i], sg[i + 2]
+                if h.mirror then x1, x2 = PW - x1, PW - x2 end
+                line(x1, sg[i + 1], x2, sg[i + 3], 2.6, "BACKGROUND", -4, c[1], c[2], c[3], 1)
+            end
+        end
+        -- the kerb: just outside the line the ball bounces off, with a shadow thrown onto the green
+        local kb = h.curb or SKETCH.kerb
+        for i = 1, h.boundaryWalls or #h.walls do
+            local w = h.walls[i]
+            local x1, y1, x2, y2 = w[1], w[2], w[3], w[4]
+            local dx, dy = x2 - x1, y2 - y1
+            local len = sqrt(dx * dx + dy * dy)
+            if len > 0.05 then
+                local nx, ny = -dy / len, dx / len
+                local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+                -- which side is the green on?
+                if Putt.Cell(h, mx + nx * 5, my + ny * 5) and not Putt.Cell(h, mx - nx * 5, my - ny * 5) then nx, ny = -nx, -ny end
+                local ox, oy = nx * 3.2, ny * 3.2
+                line(x1 + ox + 2, y1 + oy + 3, x2 + ox + 2, y2 + oy + 3, 7.5, "ARTWORK", -6, 0, 0, 0, 0.30)
+                line(x1 + ox, y1 + oy, x2 + ox, y2 + oy, 7.6, "ARTWORK", -1, kb[1] * 0.42, kb[2] * 0.40, kb[3] * 0.40, 1)
+                line(x1 + ox, y1 + oy, x2 + ox, y2 + oy, 5.6, "ARTWORK", 0, kb[1], kb[2], kb[3], 1)
+                line(x1 + ox - 0.7, y1 + oy - 1.1, x2 + ox - 0.7, y2 + oy - 1.1, 1.8, "ARTWORK", 1,
+                    min(1, kb[1] * 1.16), min(1, kb[2] * 1.16), min(1, kb[3] * 1.16), 0.8)
+            end
+        end
+    end
+    for i = nf + 1, #fills do fills[i]:Hide() end
+    for i = nl + 1, #lines do lines[i]:Hide() end
 end
 
 local GOO = { default = { 0.55, 0.95, 0.2 }, voodoo = { 0.75, 0.35, 1 } }
@@ -1769,6 +1901,10 @@ function E:done(final, elapsed, adj, strokes, par)
                 NS.Social:Submit("putt", day, final, ("%d:%d"):format(strokes, par))
             end
         end
+    elseif kind == "test" then
+        -- a green that is still being worked on: played for the feel of it, nothing is recorded
+        W.Sound("IG_QUEST_LIST_COMPLETE")
+        return self:ShowResults(final, elapsed, adj, strokes, par, false)
     else
         if not db.quickBest or final < db.quickBest then db.quickBest = final end
         local key = self.game.course.key or "human"
@@ -2307,6 +2443,8 @@ function UI:UpdateAim(el)
     -- the aim line: direction and power, bending with the lie of the green over its first stretch
     -- (the break is read for you; rails, bounces and anything that moves are still yours to judge)
     local len = 40 + power * 170
+    -- the new greens are wider and their ground does far more to a ball: the line reads further
+    if g.hole and g.hole.felt then len = 50 + power * 260 end
     local pts = g:Preview(a, power, len)
     -- lay dots along the polyline
     local n, spacing = 0, 9
@@ -2387,7 +2525,7 @@ function UI:RefreshHUD(force)
     if key == self.hudKey and not force then return end
     self.hudKey = key
     if h then
-        local kind = vs and "VERSUS" or g.course.kind == "daily" and "DAILY" or (g.course.kind == "route" and (g.course.live and "THIS FLIGHT" or "FLIGHT ROUTE"))
+        local kind = vs and "VERSUS" or g.course.kind == "daily" and "DAILY" or g.course.kind == "test" and "NEW GREEN" or (g.course.kind == "route" and (g.course.live and "THIS FLIGHT" or "FLIGHT ROUTE"))
             or (g.course.key == Putt.TOUR and "GRAND TOUR" or "QUICK ROUND")
         self.holeLabel:SetText(("%s  -  HOLE %d / %d"):format(kind, math.min(g.index, #g.course.holes), #g.course.holes))
         self.nameLabel:SetText(h.name)
@@ -2542,6 +2680,13 @@ function UI:ShowMenu()
         { "Quick round", function() self:ShowCoursePicker() end },
         { V.match and V.match.state ~= "done" and "Versus (open)" or "Versus", function() self:ShowVersus() end },
     }
+    -- greens that are still being built (PuttCourse_elwynn.lua): try them from here
+    local wip = NS.PuttCourses and NS.PuttCourses.elwynn
+    if wip and wip.wip and #wip.holes > 0 then
+        table.insert(buttons, 1, { "New green", function() self:StartCourse("test", "elwynn") end })
+        table.insert(lines, 1, ("|cff3be870New:|r |cffffffff%s|r, hole%s 1%s of 9 in the works. No picture yet, and no scores kept."):format(
+            wip.name, #wip.holes > 1 and "s" or "", #wip.holes > 1 and (" to " .. #wip.holes) or ""))
+    end
     local rl = NS.Social:RankLine("putt", day)
     if rl then lines[#lines + 1] = "Today: " .. rl end
     lines[#lines + 1] = ("Ball: |cffffcc40%s|r     Putter: |cffffcc40%s|r"):format(self:Ball().name, self:Club().name)
@@ -2841,6 +2986,18 @@ function UI:ShowResults(final, elapsed, adj, strokes, par, newBest, landedIt)
         for i, e in ipairs(board) do
             if e.me then lines[#lines + 1] = ("Leaderboard rank |cffffcc40#%d|r of %d"):format(i, #board) end
         end
+    end
+    if g.course.kind == "test" then
+        lines[#lines + 1] = "|cff9499b3A green in the works: no best time is kept and nothing goes on a leaderboard.|r"
+        self.card:Open({
+            title = "New green", color = COLORS.green, center = true,
+            body = table.concat(lines, "\n"),
+            buttons = {
+                { "Play it again", function() self:StartCourse("test", g.course.key) end },
+                { "Menu", function() self:ShowMenu() end, "ghost" },
+            },
+        })
+        return
     end
     self.card:Open({
         title = daily and "Daily course complete" or "Round complete", color = COLORS.green, center = true,

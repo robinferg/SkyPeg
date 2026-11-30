@@ -390,6 +390,7 @@ local function BuildPainted(tpl, seed, mirror, rng)
     end
     IndexWalls(h)
     h.par = (ex and ex.par) or tpl.par or 3
+    if tpl.felt then h.felt = Putt.Felt(tpl.felt.decel, tpl.felt.drag, tpl.felt.vmax) end
     return h
 end
 
@@ -398,7 +399,13 @@ function Putt.BuildHole(tpl, seed, forceMirror)
     for _ = 1, 4 do rng.next() end -- warm up: nearby seeds give very different holes
     local mirror = (not tpl.noMirror) and rng.next() < 0.5
     if forceMirror ~= nil then mirror = forceMirror end
-    if tpl.grid then return BuildPainted(tpl, seed, mirror, rng) end
+    -- a hole given as shapes (PuttSketch.lua) is worked out the first time it is played
+    if tpl.green and not tpl.grid then Putt.Sketch(tpl) end
+    if tpl.grid then
+        local h = BuildPainted(tpl, seed, mirror, rng)
+        h.sketch = tpl.sketch
+        return h
+    end
     local map = tpl.map
     if tpl.variant then map = tpl.variant(rng) or map end
     local h = {
@@ -629,7 +636,9 @@ function Putt.MakeCourse(kind, seed, courseKey)
         for _ = 1, 4 do rng.next() end
         local holes, par = {}, 0
         for i, tpl in ipairs(course.holes) do
-            holes[i] = Putt.BuildHole(tpl, seed * 977 + i * 31, rng.next() < 0.5)
+            local flip = rng.next() < 0.5
+            if kind == "test" then flip = false end   -- a green being tried out is always the way it was drawn
+            holes[i] = Putt.BuildHole(tpl, seed * 977 + i * 31, flip)
             par = par + holes[i].par
         end
         return { kind = kind, seed = seed, holes = holes, par = par, key = course.key, name = course.name }
@@ -716,35 +725,52 @@ end
 
 -- How far a ball launched at speed v rolls on flat ground (same friction as Step),
 -- tabulated once, then inverted so the pull sets the roll distance rather than the speed.
-local ROLL = {}
-do
-    local h = P.STEP
-    for i = 0, 90 do
-        local v, d = i * 10, 0
+-- How a green rolls: its rolling resistance and drag, the pace of a full pull, the steepest ground a
+-- ball can sit on (hold), and how far each pace carries (roll). The painted greens all share one;
+-- a hole can name its own (tpl.felt = { decel, drag, vmax }).
+local FELT_N = 90
+local felts = {}
+function Putt.Felt(decel, drag, vmax)
+    decel, drag, vmax = decel or P.DECEL, drag or P.DRAG, vmax or 900
+    local key = decel .. ":" .. drag .. ":" .. vmax
+    local f = felts[key]
+    if f then return f end
+    local roll, h = {}, P.STEP
+    for i = 0, FELT_N do
+        local v, d = vmax * i / FELT_N, 0
         while v > P.STOP do
-            local nv = v - Putt.Friction(v, P.DECEL, P.DRAG, true) * h
+            local nv = v - Putt.Friction(v, decel, drag, true) * h
             if nv < 0 then nv = 0 end
             d = d + (v + nv) * 0.5 * h
             v = nv
         end
-        ROLL[i] = d
+        roll[i] = d
     end
+    f = { decel = decel, drag = drag, vmax = vmax, roll = roll, hold = decel * P.HOLD, k = decel / P.DECEL }
+    felts[key] = f
+    return f
 end
-function Putt.RollDistance(v)
-    local f = max(0, min(90, v / 10))
+local BAIZE = Putt.Felt()
+function Putt.FeltOf(hole) return hole and hole.felt or BAIZE end
+function Putt.RollDistance(v, hole)
+    local F = hole and hole.felt or BAIZE
+    local ROLL = F.roll
+    local f = max(0, min(FELT_N, v / (F.vmax / FELT_N)))
     local i = floor(f)
-    if i >= 90 then return ROLL[90] end
+    if i >= FELT_N then return ROLL[FELT_N] end
     return ROLL[i] + (ROLL[i + 1] - ROLL[i]) * (f - i)
 end
-function Putt.SpeedFor(power)
-    local want = ROLL[90] * (max(0, min(1, power)) ^ P.POWER_CURVE)
-    for i = 1, 90 do
+function Putt.SpeedFor(power, hole)
+    local F = hole and hole.felt or BAIZE
+    local ROLL = F.roll
+    local want = ROLL[FELT_N] * (max(0, min(1, power)) ^ P.POWER_CURVE)
+    for i = 1, FELT_N do
         if ROLL[i] >= want then
             local a, b = ROLL[i - 1], ROLL[i]
-            return ((i - 1) + (b > a and (want - a) / (b - a) or 0)) * 10
+            return ((i - 1) + (b > a and (want - a) / (b - a) or 0)) * (F.vmax / FELT_N)
         end
     end
-    return P.MAX_SPEED
+    return F.vmax
 end
 
 function Putt:Shoot(angle, power)
@@ -756,7 +782,7 @@ function Putt:Shoot(angle, power)
         angle = angle + (self.rng.next() * 2 - 1) * P.WOBBLE * k
     end
     -- distance tracks the pull evenly: short putts keep fine control, full power reaches any cup
-    local sp = Putt.SpeedFor(power)
+    local sp = Putt.SpeedFor(power, self.hole)
     local used = self.blessed
     if used then sp = sp * 1.35; self.blessed = nil; self:Emit("blessUsed") end
     local b = self.ball
@@ -1197,7 +1223,7 @@ function Putt:RestFans()
     if not hole.fans[1] or (self.grace or 0) > 0 then return end
     if self.rest.x == hole.tee.x and self.rest.y == hole.tee.y and b.x == hole.tee.x and b.y == hole.tee.y then return end
     local t = TERRAIN[Putt.Cell(hole, b.x, b.y) or " "] or TERRAIN["."]
-    local grip = (t.decel or (P.DECEL * P.HOLD)) * 1.15
+    local grip = (t.decel or (hole.felt or BAIZE).hold) * 1.15
     local pin = self.fanPin
     for i, f in ipairs(hole.fans) do
         if f.period then f.off = ((hole.clock or 0) % f.period) > f.period * 0.45 end
@@ -1571,8 +1597,9 @@ function Putt:Step(h)
     end
 
     -- rolling friction
-    local decel = gDecel or t.decel or P.DECEL
-    local drag = gDrag or t.drag or P.DRAG
+    local F = hole.felt or BAIZE
+    local decel = gDecel or t.decel or F.decel
+    local drag = gDrag or t.drag or F.drag
     local plain = not (gDecel or t.decel)
     sp = sqrt(b.vx * b.vx + b.vy * b.vy)
     if sp > 0 then
@@ -1694,7 +1721,7 @@ function Putt:Step(h)
     -- come to rest
     sp = sqrt(b.vx * b.vx + b.vy * b.vy)
     if sp < P.STOP * 3 then b.still = (b.still or 0) + h else b.still = 0 end
-    local hold = t.decel or (P.DECEL * P.HOLD)      -- the steepest pull a ball can sit still against here
+    local hold = t.decel or F.hold      -- the steepest pull a ball can sit still against here
     local resting = (sp < P.STOP and not t.boost and not b.windy and lie < hold
             and (not t.slope or hold > P.SLOPE * max(abs(t.slope[1]), abs(t.slope[2]))))
         or (b.still > 0.7 and lie < hold)
@@ -1914,7 +1941,7 @@ function Putt:Relief()
             local a = k * 2 * pi / n
             local x, y = x0 + cos(a) * ring, y0 + sin(a) * ring
             local lx, ly = Putt.Lie(hole, x, y)
-            if Putt.Clearance(hole, x, y) >= D and safeGround(hole, x, y) and lx * lx + ly * ly < (P.DECEL * P.HOLD) ^ 2
+            if Putt.Clearance(hole, x, y) >= D and safeGround(hole, x, y) and lx * lx + ly * ly < (hole.felt or BAIZE).hold ^ 2
                 and (x - cup.x) ^ 2 + (y - cup.y) ^ 2 >= (P.CUP_R + 10) ^ 2 then
                 -- keep the ball on the same side of every rail (no hopping through walls)
                 local crosses = false
@@ -2134,7 +2161,8 @@ end
 function Putt:Preview(angle, power, len)
     local hole, b = self.hole, self.ball
     local x, y = b.x, b.y
-    local sp = Putt.SpeedFor(power)
+    local sp = Putt.SpeedFor(power, hole)
+    local F = hole.felt or BAIZE
     if self.blessed then sp = sp * 1.35 end
     local vx, vy = cos(angle) * sp, sin(angle) * sp
     local pts = { x, y }
@@ -2146,7 +2174,7 @@ function Putt:Preview(angle, power, len)
         vx, vy = vx + ax * h, vy + ay * h
         local v = sqrt(vx * vx + vy * vy)
         if v > 0 then
-            local nv = v - Putt.Friction(v, t.decel or P.DECEL, t.drag or P.DRAG, not t.decel) * h
+            local nv = v - Putt.Friction(v, t.decel or F.decel, t.drag or F.drag, not t.decel) * h
             if nv <= 2 then break end
             vx, vy, v = vx * nv / v, vy * nv / v, nv
         end
