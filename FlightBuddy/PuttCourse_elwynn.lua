@@ -5,14 +5,14 @@ local ADDON, NS = ...
 NS.PuttCourses = NS.PuttCourses or {}
 -- These greens roll true: steady resistance and little drag, so a ball keeps its pace longer and the
 -- lie of the land has time to turn it. The slopes are steeper to match.
-local FELT = { decel = 170, drag = 0.1, vmax = 720 }
+local FELT = { decel = 170, drag = 0.1, vmax = 600 }
 NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, holes = {
     {
         key = "ef_northshire",
         name = "Northshire Abbey",
-        par = 2,
+        par = 3,
         felt = FELT,
-        tip = "Send it up the bank in the top corner and the bank carries it round to the flag. Or go straight over the knoll: its sides throw a ball off line.",
+        tip = "Over the knoll is the short way: it takes nearly a full pull, and a ball that misses the crown is thrown off towards the pond. The bank in the top corner carries a firm putt round to the flag.",
         tee = { 112, 472 },
         cup = { 360, 112 },
         blend = 44,
@@ -24,10 +24,11 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
             { "disc", 240, 290, 130 },
         },
         areas = {
-            { t = "w", { "oval", 404, 352, 34, 46, 0.25 } },
+            { t = "w", { "oval", 396, 318, 40, 54, 0.2 } },
         },
         surface = {
-            { k = "mound", x = 240, y = 292, r = 104, h = 26000, flat = 0.15 },
+            { k = "grade", x1 = 240, y1 = 356, x2 = 240, y2 = 236, h = 20000 },
+            { k = "mound", x = 240, y = 292, r = 108, h = 50000, flat = 0.14 },
             { k = "ridge", h = 45000, w = 85, pts = { 10, 360, 12, 200, 50, 90, 130, 30, 260, 12 } },
             { k = "mound", x = 360, y = 112, r = 50, h = -3200, flat = 0.05 },
         },
