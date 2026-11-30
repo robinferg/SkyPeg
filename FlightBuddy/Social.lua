@@ -16,11 +16,8 @@ local VERSION = "1"
 local REALM_CHANNEL = "FlightBuddyLB"
 -- games and which way is better (putt is a time: lower wins; the rest are scores)
 Social.GAMES = {
-    putt = "low", words = "low",
-    rb = "high", flap = "high", flapd = "high", pin = "high", tram = "high",
-    gem = "high", gemd = "high", gemw = "high",
-    ob = "high", obd = "high",
-    pl = "low", pld = "low",
+    putt = "low",
+    rb = "high",
 }
 -- Gryphon Greens quick rounds: one board per course (best time, lower wins)
 for _, k in ipairs({ "human", "dwarf", "gnome", "nelf", "orc", "troll", "undead", "mulgore", "arathi", "tour" }) do
@@ -285,7 +282,6 @@ end
 -- turn out to be our own echo are dropped (we already hold our own results).
 function Social:Tidy()
     Social.needTidy = nil
-    if NS.DeathRoll and NS.DeathRoll.TidyNames then NS.DeathRoll:TidyNames() end
     local me = Social.Me()
     for game, days in pairs(self.db.boards or {}) do
         for _, entries in pairs(days) do

@@ -1,8 +1,8 @@
 ## Interface: 16001, 11507, 20505, 30405, 40402, 50500, 110207, 120001
 ## Title: Flight |cffff9e2eBuddy|r
-## Notes: A tavern full of minigames for your flight paths: Rune Breaker, Gryphon Greens mini golf, Featherbeard, High Tinker Pinball, Jewelcrafter's Bench, Orb Cannon, Tavern Pool and Death Roll. /fb
+## Notes: Two games for your flight paths: Gryphon Greens mini golf and Rune Breaker. /fb
 ## Author: Robin Ferguson
-## Version: 2.4.0
+## Version: 3.0.0
 ## SavedVariables: FlightBuddyDB
 ## IconTexture: Interface\Minimap\Tracking\FlightMaster
 ## AddonCompartmentFunc: FlightBuddy_OnAddonCompartmentClick
@@ -24,8 +24,6 @@ PuttCourse_arathi.lua
 PuttHard.lua
 Social.lua
 Versus.lua
-DeathRoll.lua
-DeathRollUI.lua
 Route.lua
 Board.lua
 Menu.lua
@@ -33,15 +31,5 @@ Picker.lua
 Home.lua
 PegUI.lua
 PuttUI.lua
-Flap.lua
-FlapUI.lua
-Pinball.lua
-PinballUI.lua
-Gems.lua
-GemsUI.lua
-Orbs.lua
-OrbsUI.lua
-Pool.lua
-PoolUI.lua
 Shell.lua
 Core.lua

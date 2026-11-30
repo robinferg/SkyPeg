@@ -36,22 +36,10 @@ UI.GAMES = {
       art = "key_runes", mx = 0.5, my = 0.70, tx = 0.62, ty = 0.72, tz = 0.56, board = "rb" },
     { key = "putt", name = "Gryphon Greens", tag = "Mini golf against the clock.",
       art = "key_greens", mx = 0.5, my = 0.40, tx = 0.60, ty = 0.36, tz = 0.56, board = "putt", daily = true },
-    { key = "gem",  name = "Jewelcrafter's Bench", plate = "Jewelcrafter", tag = "Cut gems three in a row.",
-      art = "key_gems", mx = 0.5, my = 0.50, tx = 0.40, ty = 0.50, tz = 0.56, board = "gemd", daily = true },
-    -- (a game with no key art yet can give `file = <whole texture path>` instead of `art`)
-    { key = "orbs", name = "Orb Cannon", tag = "Fire, match three, bring them down.",
-      art = "key_orbs", mx = 0.5, my = 0.42, tx = 0.50, ty = 0.60, tz = 0.62, board = "obd", daily = true },
-    { key = "pool", name = "Tavern Pool", tag = "Eight-ball against Azeroth's regulars.",
-      art = "key_pool", mx = 0.5, my = 0.55, tx = 0.50, ty = 0.56, tz = 0.60, board = "pld", daily = true },
-    { key = "roll", name = "Death Roll", tag = "Wager gold on the roll of the dice.",
-      art = "key_roll", mx = 0.5, my = 0.60, tx = 0.60, ty = 0.60, tz = 0.60 },
-    { key = "flap", name = "Featherbeard", tag = "Fly a gryphon through Dun Morogh.",
-      art = "key_gryphon", mx = 0.5, my = 0.30, tx = 0.60, ty = 0.36, tz = 0.74, board = "flap" },
-    { key = "pin",  name = "High Tinker Pinball", plate = "Pinball", tag = "Gnomish pinball in Tinker Town.",
-      art = "key_pinball", mx = 0.5, my = 0.50, tx = 0.50, ty = 0.50, tz = 0.56, board = "pin" },
 }
--- games still being built: they stand on the floor under dust sheets
-UI.SOON = { "Deeprun Tram Runner", "Azeroth Trivia", "Tavern Solitaire" }
+-- games still being built would stand on the floor under dust sheets (none: the two that are here
+-- get all the attention)
+UI.SOON = {}
 UI.PER_PAGE = 6
 
 local function Today() return NS.Social and NS.Social.Today() or (date and date("%Y%m%d")) or "" end
@@ -201,12 +189,7 @@ function UI:Tips()
     end
     local run = db.peg and db.peg.run
     if run then tips[#tips + 1] = { ("Your %sRune Breaker|r run is waiting at stage %d."):format(NAME, run.level or 1), "point" } end
-    local dr = db.dr
-    if dr and ((dr.wins or 0) + (dr.losses or 0)) == 0 then
-        tips[#tips + 1] = { ("Fancy a wager? Challenge a friend to a %sDeath Roll|r from anywhere with /deathroll."):format(NAME), "point" }
-    end
     tips[#tips + 1] = { "Point at a cabinet and I'll tell you about it. Click it to play.", "wave" }
-    tips[#tips + 1] = { "See the dust sheets? New games. No peeking until they're ready!", "wave" }
     return tips
 end
 
@@ -675,10 +658,11 @@ function UI:FillFloor()
     end
     local onPage = min(UI.PER_PAGE, #UI.GAMES + #UI.SOON - first)
     local drop = onPage <= 3 and floor(TILE_H / 2) or 0
+    local shift = onPage < 3 and (3 - onPage) * CAB_W / 2 or 0       -- fewer than a full row stand in the middle
     for i, c in ipairs(self.slots) do
         local col, row = (i - 1) % 3, floor((i - 1) / 3)
         c:ClearAllPoints()
-        c:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 5 + col * CAB_W, -(FLOOR_Y + row * TILE_H + drop))
+        c:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 5 + shift + col * CAB_W, -(FLOOR_Y + row * TILE_H + drop))
     end
     for _, a in ipairs(self.arrows) do a:SetShown(pages > 1) end
 end
@@ -729,66 +713,19 @@ function UI:Played(g)
     elseif g.key == "putt" then
         local s = db.putt or {}
         return (s.holes or 0) > 0 or (s.rounds or 0) > 0 or (s.dailies or 0) > 0
-    elseif g.key == "flap" then
-        return ((db.flap and db.flap.games) or 0) > 0 or ((db.flap and db.flap.best) or 0) > 0
-    elseif g.key == "pin" then
-        return ((db.pin and db.pin.games) or 0) > 0
-    elseif g.key == "gem" then
-        return ((db.gem and db.gem.games) or 0) > 0 or ((db.gem and db.gem.level) or 1) > 1
-    elseif g.key == "orbs" then
-        local o = db.orbs or {}
-        return (o.games or 0) > 0 or o.run ~= nil
-    elseif g.key == "pool" then
-        local p = db.pool or {}
-        return (p.frames or 0) > 0 or (p.bestSolo or 0) > 0 or p.run ~= nil
-    elseif g.key == "roll" then
-        return db.dr ~= nil and ((db.dr.wins or 0) + (db.dr.losses or 0)) > 0
     end
     return true
 end
 
 function UI:CardStat(g)
     local db = NS.db
-    if g.key == "roll" then
-        local s = db.dr
-        local played = s and ((s.wins or 0) + (s.losses or 0)) or 0
-        if played == 0 then return "Challenge a friend" end
-        local net = s.net or 0
-        return ("%d won, %d lost  |  %s%s"):format(s.wins or 0, s.losses or 0, net >= 0 and "+" or "-", NS.DeathRoll.Money(abs(net)))
-    elseif g.key == "peg" then
+    if g.key == "peg" then
         local run = db.peg and db.peg.run
         local best = db.peg and db.peg.bestLevelScore or 0
         return run and ("Stage " .. (run.level or 1) .. "  |  best " .. W.Short(best)) or (best > 0 and ("Best " .. W.Short(best)) or "A hero awaits"), "rb", "all"
     elseif g.key == "putt" then
         local d = db.putt and db.putt.daily and db.putt.daily[Today()]
         return d and d.best and ("Today " .. NS.Putt.FormatTime(d.best)) or "Daily not played", "putt", Today()
-    elseif g.key == "flap" then
-        local best = db.flap and db.flap.best or 0
-        return best > 0 and ("Best flight " .. best) or "Not flown yet", "flap", "all"
-    elseif g.key == "pin" then
-        local best = db.pin and db.pin.best or 0
-        return best > 0 and ("Best " .. W.Short(best)) or "Not played yet", "pin", "all"
-    elseif g.key == "gem" then
-        local G = NS.GemsUI
-        local d = G.db and G:Daily()
-        if d and (d.best or 0) > 0 then return "Today " .. W.Short(d.best), "gemd", Today() end
-        return ("Work Order #%d"):format((db.gem and db.gem.level) or 1), "gemd", Today()
-    elseif g.key == "orbs" then
-        local O = NS.OrbsUI
-        local d = O.db and O:Daily()
-        local o = db.orbs or {}
-        if d and (d.best or 0) > 0 then return "Today " .. W.Short(d.best), "obd", Today() end
-        if o.run then return ("Wave %d  |  %s"):format(o.run.level or 1, W.Short(o.run.score or 0)), "obd", Today() end
-        return (o.best or 0) > 0 and ("Best " .. W.Short(o.best)) or "Load the cannon", "obd", Today()
-    elseif g.key == "pool" then
-        local P = NS.PoolUI
-        local d = P.db and P:Daily()
-        local p = db.pool or {}
-        if d and (d.best or 0) > 0 then return ("Today %d shots"):format(d.best), "pld", Today() end
-        local w, l = 0, 0
-        for _, r in pairs(p.foes or {}) do w, l = w + (r.w or 0), l + (r.l or 0) end
-        if w + l > 0 then return ("Won %d  |  Lost %d"):format(w, l), "pld", Today() end
-        return "Chalk your cue", "pld", Today()
     end
     return ""
 end
@@ -926,37 +863,6 @@ function UI:Specials()
         done = pd and pd.best and NS.Putt.FormatTime(pd.best),
         say = ("Today's %sGryphon Greens|r course is %s. Everyone plays the same holes, fastest time wins."):format(NAME, cname),
         go = function() NS.Shell:SelectTab("putt") end }
-    -- Featherbeard daily run
-    local fd = NS.FlapUI.Daily and NS.FlapUI.db and NS.FlapUI:Daily()
-    local fdone = fd and (fd.best or 0) > 0 and ("best " .. fd.best)
-    out[#out + 1] = { kind = "daily", key = "flap", text = "Ironforge Run", blurb = "Same gates for everyone. Furthest flight wins.", done = fdone,
-        say = ("The %sIronforge Run|r is today's Featherbeard route. Same gates for everyone, furthest flight wins."):format(NAME),
-        go = function() NS.Shell:SelectTab("flap"); if NS.FlapUI.SetMode then NS.FlapUI:SetMode("daily") end end }
-    -- Jewelcrafter's Daily Commission
-    local G = NS.GemsUI
-    local gd = G.db and G:Daily()
-    out[#out + 1] = { kind = "daily", key = "gem", text = "Gem commission", title = "Daily Commission", blurb = "Same board for everyone. Highest score wins.",
-        done = gd and (gd.best or 0) > 0 and W.Short(gd.best),
-        say = ("The %sDaily Commission|r: one gem board a day at the Jewelcrafter's Bench. Highest score wins."):format(NAME),
-        go = function() NS.Shell:SelectTab("gem"); if G.Begin then G:Begin("daily", { day = Today() }) end end }
-    -- Orb Cannon's Daily Salvo
-    local O = NS.OrbsUI
-    local obd = O and O.db and O:Daily()
-    if obd then
-        out[#out + 1] = { kind = "daily", key = "orbs", text = "Daily Salvo", title = "Daily Salvo", blurb = "Same board for everyone. Clear it in few shots.",
-            done = (obd.best or 0) > 0 and W.Short(obd.best),
-            say = ("The %sDaily Salvo|r at the Orb Cannon: one board for everyone. Clear it in as few shots as you can."):format(NAME),
-            go = function() NS.Shell:SelectTab("orbs"); if O.Begin then O:Begin("daily") end end }
-    end
-    -- Tavern Pool's Daily Table
-    local P = NS.PoolUI
-    local pld = P and P.db and P:Daily()
-    if pld then
-        out[#out + 1] = { kind = "daily", key = "pool", text = "Daily Table", title = "Daily Table", blurb = "Same pool table for everyone. Fewest shots wins.",
-            done = (pld.best or 0) > 0 and (pld.best .. " shots"),
-            say = ("The %sDaily Table|r at Tavern Pool: the same balls for everyone. Clear it in the fewest shots."):format(NAME),
-            go = function() NS.Shell:SelectTab("pool"); if P.Begin and P.game and P.game.phase ~= "aim" and P.game.phase ~= "roll" then P:Begin("daily") end end }
-    end
     -- the board has four lines: the flight comes first, then the dailies still open, then the
     -- ones already played
     if #out > 4 then
@@ -1004,9 +910,7 @@ end
 ---------------------------------------------------------------------------
 -- Tavern Talk: the latest results from your friends and guild, pinned to the notice board
 ---------------------------------------------------------------------------
-local BOARD_NAMES = { rb = "Rune Breaker", putt = "the Greens daily", flap = "Featherbeard", flapd = "the Ironforge Run",
-    pin = "Pinball", gem = "Gem Rush", gemd = "the Daily Commission", gemw = "Work Orders",
-    ob = "Orb Cannon", obd = "the Daily Salvo", pl = "the solo pool table", pld = "the Daily Table" }
+local BOARD_NAMES = { rb = "Rune Breaker", putt = "the Greens daily" }
 
 function UI:BuildTalk(f)
     local t = CreateFrame("Button", nil, f)
@@ -1071,7 +975,7 @@ function UI:TalkLines()
                         local close = S:IsFriend(who) or S:IsGuildmate(who) or e.src == "guild" or e.src == "friend" or e.src == "group"
                         if close then
                             local beat = mine and ((S.GAMES[game] == "low" and e.s < mine.s) or (S.GAMES[game] ~= "low" and e.s > mine.s))
-                            local score = (game == "pl" or game == "pld") and (e.s .. " shots") or ((S.GAMES[game] == "low") and NS.Putt.FormatTime(e.s) or W.Short(e.s))
+                            local score = ((S.GAMES[game] == "low") and NS.Putt.FormatTime(e.s) or W.Short(e.s))
                             local name = NAME .. (Ambiguate and Ambiguate(who, "short") or who) .. "|r"
                             local line = beat and ("%s beat you at %s: |cff000000%s|r"):format(name, label or game, score)
                                 or ("%s scored |cff000000%s|r at %s"):format(name, score, label or game)
@@ -1143,7 +1047,7 @@ function UI:OnShow()
     self:RefreshPortrait()
     if NS.Social then
         -- ask around for today's dailies so the talk and ranks are fresh
-        for _, g in ipairs({ "putt", "flapd", "gemd", "obd", "pld" }) do pcall(NS.Social.Query, NS.Social, g, Today()) end
+        for _, g in ipairs({ "putt" }) do pcall(NS.Social.Query, NS.Social, g, Today()) end
     end
     self.refreshT = 2
     self.mqT = 0

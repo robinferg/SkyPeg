@@ -19,11 +19,6 @@ local DEFAULTS = {
     flightTimes = {},
     peg = { best = 0, stats = { shots = 0, levels = 0, bestShot = 0 }, seenHelp = false },
     putt = {},
-    flap = {},
-    pin = {},
-    gem = {},
-    orbs = {},
-    pool = {},
     boards = {},
 }
 
@@ -48,19 +43,13 @@ local function Setup()
     Merge(db, DEFAULTS)
     NS.db = db
     -- games read shared settings through their own sub-table (never saved twice)
-    for _, k in ipairs({ "peg", "putt", "flap", "pin", "gem", "orbs", "pool" }) do
+    for _, k in ipairs({ "peg", "putt" }) do
         setmetatable(db[k], { __index = function(_, key) if key == "settings" then return db.settings end end })
     end
     NS.Social:Init(db)
     if NS.Versus then NS.Versus:Init(db.putt or db) end
-    if NS.DeathRoll then NS.DeathRoll:Init(db); NS.DeathRollUI:Init(db.dr) end
     NS.Peg:Init(db.peg)
     NS.PuttUI:Init(db.putt)
-    NS.FlapUI:Init(db.flap)
-    NS.PinballUI:Init(db.pin)
-    NS.GemsUI:Init(db.gem)
-    NS.OrbsUI:Init(db.orbs)
-    NS.PoolUI:Init(db.pool)
     NS.Shell:Init(db)
 end
 
@@ -206,7 +195,6 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
             NS.Social.Hear(a3, a4, a1, a2)
             NS.Social:OnMessage(a1, a2, a3, a4)
             if NS.Versus then NS.Versus:OnMessage(a1, a2, a3, a4) end
-            if NS.DeathRoll then NS.DeathRoll:OnMessage(a1, a2, a3, a4) end
         end
     end
 end)
@@ -215,7 +203,6 @@ ev:SetScript("OnUpdate", function(_, el)
     if not NS.db then return end
     NS.Social:Pump(el)
     if NS.Versus then NS.Versus:Pump(el) end
-    if NS.DeathRoll then NS.DeathRoll:Pump(el) end
     pollAcc = pollAcc + el
     if pollAcc < 0.25 then return end
     pollAcc = 0
@@ -249,20 +236,14 @@ end)
 local function Help()
     NS.Print("commands:")
     print("  |cffffcc40/fb|r  open or close Flight Buddy")
-    print("  |cffffcc40/fb peg|r, |cffffcc40/fb putt|r, |cffffcc40/fb gem|r, |cffffcc40/fb orbs|r, |cffffcc40/fb pool|r, |cffffcc40/fb roll|r, |cffffcc40/fb flap|r, |cffffcc40/fb pin|r  jump to a game")
+    print("  |cffffcc40/fb golf|r, |cffffcc40/fb runes|r  jump to a game")
     print("  |cffffcc40/fb options|r  settings (auto-open on flights, sharing, sound, size...)")
     print("  |cffffcc40/fb test|r  preview the take-off prompt")
     print("  |cffffcc40/fb resetpos|r  move the window back to the middle")
 end
 
-local TAB_ALIASES = { peg = "peg", skypeg = "peg", peggle = "peg",
+local TAB_ALIASES = { peg = "peg", skypeg = "peg", peggle = "peg", rune = "peg", runes = "peg", runebreaker = "peg",
     putt = "putt", golf = "putt", greens = "putt",
-    flap = "flap", featherbeard = "flap", gryphon = "flap", fly = "flap",
-    pin = "pin", pinball = "pin", tinker = "pin", hightinker = "pin",
-    roll = "roll", deathroll = "roll", dice = "roll",
-    gem = "gem", gems = "gem", jewel = "gem", jewelcrafter = "gem", match = "gem",
-    orbs = "orbs", orb = "orbs", cannon = "orbs", bubble = "orbs", bubbles = "orbs",
-    pool = "pool", billiards = "pool", eightball = "pool", ["8ball"] = "pool",
     home = "home", tavern = "home" }
 
 local function Slash(msg, forceTab)
@@ -301,16 +282,9 @@ SLASH_FLIGHTBUDDYPEG2 = "/peg"
 SlashCmdList.FLIGHTBUDDYPEG = function(msg)
     if msg and msg ~= "" then Slash(msg) else Slash("", "peg") end
 end
-SLASH_FLIGHTBUDDYDR1 = "/deathroll"
-SLASH_FLIGHTBUDDYDR2 = "/droll"
-SlashCmdList.FLIGHTBUDDYDR = function(msg) if NS.db and NS.DeathRoll then NS.DeathRoll:Slash(msg) end end
 SLASH_FLIGHTBUDDYPUTT1 = "/putt"
 SlashCmdList.FLIGHTBUDDYPUTT = function() Slash("", "putt") end
-SLASH_FLIGHTBUDDYFLAP1 = "/featherbeard"
-SlashCmdList.FLIGHTBUDDYFLAP = function() Slash("", "flap") end
-SLASH_FLIGHTBUDDYPIN1 = "/pinball"
-SLASH_FLIGHTBUDDYPIN2 = "/hightinker"
-SlashCmdList.FLIGHTBUDDYPIN = function() Slash("", "pin") end
+SLASH_FLIGHTBUDDYPUTT2 = "/golf"
 
 function FlightBuddy_OnAddonCompartmentClick()
     if NS.db then NS.Shell:Toggle() end

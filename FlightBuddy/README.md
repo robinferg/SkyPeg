@@ -1,66 +1,16 @@
 # Flight Buddy
 
-A tavern full of minigames for World of Warcraft flight paths. It pops up when you take off and opens on the
-**Tavern**: today's specials on the chalkboard, a card for every game on the notice board, your patron title, and
-Tavern Talk with the latest scores from your friends and guild.
+Two games for World of Warcraft flight paths, and nothing else: **Gryphon Greens** mini golf and **Rune Breaker**.
+It pops up when you take off and opens on the **Tavern**: today's specials on the chalkboard, the two games, your
+patron title, and Tavern Talk with the latest scores from your friends and guild.
 
 | Game | What it is |
 |---|---|
+| **Gryphon Greens** | Top-down mini golf against the clock, with greens that roll and break. |
 | **Rune Breaker** | Pick a Warcraft hero (Thrall, Jaina, Rexxar, Magni, Sylvanas, Tyrande, Vol'jin, Bolvar, Cairne), shatter the fire crystals, set off Bloodlust. |
-| **Gryphon Greens** | Top-down mini golf time trial across eight race courses (Elwynn to Mulgore) plus a daily course and the Grand Tour. |
-| **Featherbeard** | Thread a Wildhammer gryphon between the pillars of Dun Morogh. Free flights and a daily run with a ghost of your best. |
-| **High Tinker Pinball** | Gnome-engineered pinball in Tinker Town, with jobs from Mekkatorque, gizmos and a 3-ball Air Show. |
-| **Jewelcrafter's Bench** | Match-3 gem cutting: Work Orders (a campaign with stars), a Daily Commission everyone plays, and 90-second Gem Rush. |
-| **Orb Cannon** | Fire orbs into the ceiling, match three of a kind and bring whole clusters down. Endless waves and a Daily Salvo everyone plays. |
-| **Tavern Pool** | Eight-ball against six Warcraft regulars, from Hogger to Sylvanas, with real ball physics. A Solo table and a Daily Table everyone plays, fewest shots wins. |
-| **Death Roll** | One-on-one death rolls with a wager, played out as a fight in the Brawler's Pit. |
 
-Every game opens on its own menu: play or resume, pick your hero / gryphon / table crew / ball and putter / bench cloth,
-leaderboards, how to play, and options.
-
-## Orb Cannon
-Aim with the pointer and click to fire; orbs bank off the side walls. Three or more of a kind that touch burst, and
-anything left hanging from nothing falls. Falling orbs are worth far more, so cut big clusters off at the top.
-- **Right-click** (or click the waiting orb) to swap it into the cannon.
-- A shot that bursts nothing is a **miss**. Run out of misses and the ceiling comes down a row; it is over when the orbs
-  reach the red line.
-- Bursting shots in a row build a **streak** multiplier. Four in a row loads a **Prismatic Orb** (matches anything);
-  dropping six at once loads a **Goblin Bomb**.
-- **Daily Salvo:** one board for everyone. Clear it in as few shots as you can.
-- The game is saved after every shot.
-
-## Tavern Pool
-The table stands the long way up and you shoot from the bottom.
-- **Aim:** press on the table and the cue swings round to point at the pointer. Hold and move to keep turning it; it
-  stays where you leave it. Hold Shift while you move for fine work (the cue turns a fifth as far), or use the mouse
-  wheel. The lines show what the cue ball will strike, which way that ball sets off, and where the cue ball goes next.
-- **Shoot:** press on the **power bar** (left of the table), draw the cue down and let go. The further you draw it, the
-  harder the shot, and the cue on the table comes back just as far. Push it back up, or right-click, to let the cue down
-  without shooting.
-- **Spin:** drag the red dot on the cue ball (bottom right) to where the tip should strike. High makes the cue ball run
-  on after it hits (follow), low stops it or brings it back (draw), left and right change how it comes off the cushions.
-  Right-click the cue ball to go back to the middle. The line past the ghost ball shows where the cue ball will go.
-- **Alliance and Horde balls:** seven blue balls with the Alliance crest, seven red with the Horde's, and a skull on the
-  eight. The menu has a switch for classic solids and stripes.
-- **Eight-ball:** the first ball you pot after the break makes you Alliance or Horde (solids or stripes). Pot all seven, then the eight.
-  Pot one of yours and you shoot again. A foul (the cue ball down a pocket, nothing struck, the wrong ball struck first)
-  gives the other player the cue ball in hand. Potting the eight before your seven are down, in the same
-  shot as your last ball, or on a foul (a scratch, or another ball struck first) loses the frame, and the card says which.
-- Six regulars to play, weakest first: Hogger, Mankrik, Gazlowe, Magni Bronzebeard, Jaina Proudmoore and Lady Sylvanas.
-  Each is shown as the game's own living model, as is your own character, and each has a thing or two to say.
-- Pockets have angled jaws, so a ball that catches the inside of one is turned in, and a struck ball leaves exactly
-  along the line the guide shows.
-- **Solo table** and **Daily Table:** clear every ball in as few shots as you can; a foul costs a shot.
-
-## Jewelcrafter's Bench
-Swap two neighbouring gems (click one then the other, or drag) to line up three or more.
-- **4 in a row** cuts a Faceted gem (clears its row or column)
-- **An L or T** cuts a Brilliant gem (bursts the 3x3 around it)
-- **5 in a row** cuts a Prismatic gem (swap it with any gem to clear that colour)
-- Swap two specials together for a bigger blast.
-
-Work Orders bring goals: cut certain gems, clear the gold ore veins under the gems, or crack geode crusts
-(a crusted gem can't be moved; match it to crack it). Leftover moves become a polish bonus.
+Each game opens on its own menu: play or resume, pick your hero or your ball and putter, leaderboards, how to play,
+and options.
 
 ## Install
 Unzip so you have `World of Warcraft\_forever_\Interface\AddOns\FlightBuddy\FlightBuddy.toc`, then restart the game.
@@ -73,6 +23,7 @@ Unzip so you have `World of Warcraft\_forever_\Interface\AddOns\FlightBuddy\Flig
 | `/fb options` | Flight behaviour (open / ask / off), close on landing, score sharing, realm boards, sound, reduced motion, window size |
 | `/fb test` | Preview the take-off prompt |
 | `/fb resetpos` | Move the window back to the centre |
+| `/golf`, `/rune` | Straight to a game |
 
 ## Gryphon Greens
 Click and drag back from anywhere, like a slingshot, then let go to putt. The dotted line shows your aim, and over
@@ -139,14 +90,3 @@ Open Gryphon Greens, choose **Versus** from the menu, and invite up to three pla
 - Pick the course and 3 or 6 holes in the lobby. Matches stay off the leaderboards.
 - Challenges only pop up from people in your group, on your friends list or in your guild.
 - No server: each shot is one small hidden addon whisper, replayed on the other players' screens.
-
-
-## Death Roll
-
-One-on-one death rolls with a wager. Open the **Roll** tab (or type `/deathroll`), set a wager and a starting number, and challenge your target, a group member or anyone by name (`/deathroll Name 50`). They get an Accept/Decline pop-up.
-
-- Rolls are the game's real `/roll`: first 1 to the starting number, then 1 to whatever was rolled last. Roll a 1 and you lose.
-- Each roll plays out as a hit in the Brawler's Pit: your roll is the health you are left with.
-- The loser can pay up (the addon opens the trade and fills in the amount) or ask for double or nothing.
-- The ledger tracks who owes whom, plus your wins, losses and net gold.
-- Guildmates and groupmates with Flight Buddy get a notice and can watch live. Challenges only pop up from friends, guildmates and group members.

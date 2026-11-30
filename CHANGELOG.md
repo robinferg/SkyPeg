@@ -1,5 +1,14 @@
 # Flight Buddy changelog
 
+## 3.0.0
+
+**Flight Buddy is now two games: Gryphon Greens and Rune Breaker.** Those are the two people play, so they get all the attention from here on. Featherbeard, High Tinker Pinball, the Jewelcrafter's Bench and Death Roll have been taken out, and the Tavern shows just the two cabinets.
+
+- Your Rune Breaker progress, golf records and settings are untouched
+- `/golf` and `/rune` open a game directly
+- Gryphon Greens: a ball no longer sits on a steep slope. Grass holds a slow ball less than a fast one, so a putt that runs out of pace on steep ground rolls back down until the ground eases off, and the red beads mark exactly the ground a ball cannot stop on. Golf best times start fresh
+- Rune Breaker and golf now save on every turn and every stroke, so a crash or a disconnect loses nothing
+
 ## 2.4.0
 
 **Two new games: Orb Cannon and Tavern Pool.**

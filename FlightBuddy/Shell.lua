@@ -15,20 +15,13 @@ Shell.TABS = {
     { key = "home", full = "Tavern", tip = "The common room: every game, today's specials and the latest talk", tok = "tok_home",  label = "Tavern", icon = "Interface\\Icons\\INV_Drink_04", sub = "The common room", neon = { 1.0, 0.8, 0.4 } },
     { key = "peg", full = "Rune Breaker", tip = "Shatter runes with Warcraft heroes", tok = "tok_runes", short = "Runes",   label = "Rune Breaker", icon = "Interface\\Icons\\INV_Misc_Rune_01", sub = "Rune Breaker", neon = { 1.0, 0.55, 0.15 } },
     { key = "putt", full = "Gryphon Greens", tip = "Mini golf against the clock", tok = "tok_greens",  label = "Greens",    icon = "Interface\\Icons\\INV_Misc_Orb_01",        sub = "Daily putt", daily = true, neon = { 0.35, 0.95, 0.45 } },
-    { key = "gem", full = "Jewelcrafter's Bench", tip = "Cut gems three in a row", tok = "tok_gems",   label = "Jewelcrafter", short = "Gems", icon = "Interface\\Icons\\INV_Misc_Gem_01", sub = "Jewelcrafter's Bench", daily = true, neon = { 0.6, 0.8, 1 } },
-    -- (a game with no painted token yet can give `glyph = <texture>` instead of `tok`: its picture on a blank token)
-    { key = "orbs", full = "Orb Cannon", tip = "Fire orbs, match three, bring the ceiling down", tok = "tok_orbs", label = "Orb Cannon", short = "Orbs", icon = W.TAVERN .. "tok_orbs", fullIcon = true, sub = "Orb Cannon", daily = true, neon = { 0.75, 0.5, 1.0 } },
-    { key = "pool", full = "Tavern Pool", tip = "Eight-ball against Hogger, Gazlowe, Sylvanas and the rest", tok = "tok_pool", label = "Tavern Pool", short = "Pool", icon = W.TAVERN .. "tok_pool", fullIcon = true, sub = "Tavern Pool", daily = true, neon = { 0.35, 0.9, 0.55 } },
-    { key = "roll", full = "Death Roll", tip = "Wager gold on the roll of the dice", tok = "tok_roll",  label = "Death Roll", short = "Roll", icon = W.MEDIA .. "deathroll\\dr_icon", fullIcon = true, sub = "Death Roll", neon = { 1.0, 0.3, 0.25 } },
-    { key = "flap", full = "Featherbeard", tip = "Fly a gryphon through Dun Morogh", tok = "tok_gryphon", short = "Gryphon",  label = "Featherbeard", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01", sub = "Gryphon flight", neon = { 1.0, 0.75, 0.30 } },
-    { key = "pin", full = "High Tinker Pinball", tip = "Gnomish pinball in Tinker Town", tok = "tok_pinball",   label = "Pinball", icon = "Interface\\Icons\\Trade_Engineering", sub = "High Tinker Pinball", neon = { 1.0, 0.55, 0.20 } },
 }
 
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 
 function Shell:Init(db)
     self.db = db
-    self.mods = { home = NS.Home, peg = NS.Peg, putt = NS.PuttUI, flap = NS.FlapUI, pin = NS.PinballUI, gem = NS.GemsUI, orbs = NS.OrbsUI, pool = NS.PoolUI, roll = NS.DeathRollTab }
+    self.mods = { home = NS.Home, peg = NS.Peg, putt = NS.PuttUI }
 end
 
 function Shell:IsShown() return self.frame and self.frame:IsShown() end
@@ -149,11 +142,11 @@ function Shell:Build()
         if m and m.ShowHelp then m:ShowHelp() end
     end)
 
-    -- game tokens: a row of round painted badges, one per game, with keyhole slots for games to come
+    -- game tokens: a row of round painted badges, one per room, standing together in the middle
     self.tabButtons = {}
     self.tokens = {}
-    local SLOTS = math.max(10, #Shell.TABS)
-    local step = math.min(51, math.floor((WIN_W - 80) / (SLOTS - 1)))
+    local SLOTS = #Shell.TABS
+    local step = math.min(SLOTS <= 4 and 92 or 51, math.floor((WIN_W - 80) / math.max(1, SLOTS - 1)))
     local x0 = math.floor(WIN_W / 2 - step * (SLOTS - 1) / 2)
     for i = 1, SLOTS do
         local t = Shell.TABS[i]
@@ -583,13 +576,11 @@ function Shell:ToggleOptions()
         p:Hide()
     else
         local db = self.db
-        local ps, pt, fl, pn = db.peg.stats or {}, db.putt or {}, db.flap or {}, db.pin or {}
+        local ps, pt = db.peg.stats or {}, db.putt or {}
         self.statsText:SetText(table.concat({
             ("|cffffcc40Flights|r %s"):format(W.Commas(db.stats.flights or 0)),
             ("|cffffcc40Rune Breaker|r  best level score %s   levels cleared %s   shots %s"):format(W.Commas(db.peg.bestLevelScore or 0), W.Commas(ps.levels or 0), W.Commas(ps.shots or 0)),
             ("|cffffcc40Greens|r  holes %s   aces %s   dailies %s"):format(W.Commas(pt.holes or 0), W.Commas(pt.aces or 0), W.Commas(pt.dailies or 0)),
-            ("|cffffcc40Featherbeard|r  best %s   flights %s"):format(W.Commas(fl.best or 0), W.Commas(fl.games or 0)),
-            ("|cffffcc40High Tinker Pinball|r  best %s   games %s"):format(W.Commas(pn.best or 0), W.Commas(pn.games or 0)),
         }, "\n"))
         self.resetButton.confirm = false
         self.resetButton.text:SetText("New Rune Breaker run")
