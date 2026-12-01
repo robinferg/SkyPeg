@@ -315,6 +315,9 @@ local function BuildPainted(tpl, seed, mirror, rng)
     -- ex.surface: the shape of the whole green (see Putt.SurfaceGrid). Each entry adds to its height:
     --   tilt   { k = "tilt", dx, dy, a }                the whole green falls away towards (dx, dy)
     --   grade  { k = "grade", x1, y1, x2, y2, h }       climbs by h from the first point to the second, level beyond both
+    --   lean   { k = "lean", ox, oy, dx, dy, a, x1, y1, x2, y2 }  part of the green leans: it rises by a for every
+    --                                                   unit gone towards (dx, dy) from (ox, oy), so a ball is pulled the other
+    --                                                   way. Nothing before (x1, y1), all of it beyond (x2, y2), eased between.
     --   ridge  { k = "ridge", h, w, pts = { x, y, ... } } a rounded ridge (h > 0) or a trough (h < 0) along a line, w to each side
     --   mound  { k = "mound", x, y, r, h, flat }        a round rise (h > 0) or hollow (h < 0); flat is the level share of its radius
     --   funnel { k = "funnel", x, y, r, a }             a punchbowl whose slope holds all the way down to its middle
@@ -326,6 +329,7 @@ local function BuildPainted(tpl, seed, mirror, rng)
         for _, c in ipairs(ex.surface) do
             local q = { k = c.k, a = c.a, h = c.h, w = c.w, r = c.r, flat = c.flat, y = c.y, y1 = c.y1, y2 = c.y2, dy = c.dy }
             if c.x then q.x = X(c.x) end
+            if c.ox then q.ox, q.oy = X(c.ox), c.oy end
             if c.x1 then q.x1, q.x2 = X(c.x1), X(c.x2) end
             if c.dx then q.dx = (mirror and -1 or 1) * c.dx end
             if c.pts then
@@ -1745,6 +1749,13 @@ function Putt.SurfaceHeight(list, x, y)
             local ex, ey = s.x2 - s.x1, s.y2 - s.y1
             local u = ((x - s.x1) * ex + (y - s.y1) * ey) / (ex * ex + ey * ey)
             if u >= 1 then H = H + s.h elseif u > 0 then H = H + s.h * u * u * (3 - 2 * u) end
+        elseif k == "lean" then
+            local ex, ey = s.x2 - s.x1, s.y2 - s.y1
+            local u = ((x - s.x1) * ex + (y - s.y1) * ey) / (ex * ex + ey * ey)
+            if u > 0 then
+                local m = u >= 1 and 1 or u * u * (3 - 2 * u)
+                H = H + s.a * ((x - s.ox) * s.dx + (y - s.oy) * s.dy) * m
+            end
         elseif k == "ridge" then
             local p, best = s.pts, 1e18
             for q = 1, #p - 3, 2 do

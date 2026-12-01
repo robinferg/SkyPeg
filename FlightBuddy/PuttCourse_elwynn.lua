@@ -55,6 +55,32 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
             { k = "mound", x = 270, y = 172, r = 48, h = -3400, flat = 0.05 },
         },
     },
+    {
+        key = "ef_maclure",
+        name = "Maclure Vineyards",
+        par = 3,
+        felt = FELT,
+        tip = "Two slopes, one after the other. The near one swings the ball hard to the left, the far one brings it back to the right. Straight at the flag ends up far to the left: start it well right.",
+        tee = { 215, 492 },
+        cup = { 346, 186 },
+        blend = 44,
+        green = {
+            { "bar", 150, 468, 330, 470, 74 },
+            { "bar", 130, 330, 350, 330, 98 },
+            { "bar", 140, 160, 345, 150, 100 },
+        },
+        areas = {
+            { t = "w", { "oval", 62, 372, 30, 78, 0 } },
+            { t = "w", { "oval", 414, 205, 38, 78, 0 } },
+        },
+        surface = {
+            -- the near slope: steep, leaning down to the left, between the tee's level ground and the seam
+            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = 170, x1 = 240, y1 = 456, x2 = 240, y2 = 416 },
+            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = -170, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
+            -- the far slope: gentler, leaning down to the right, towards the pond
+            { k = "lean", ox = 215, oy = 0, dx = -1, dy = 0, a = 70, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
+        },
+    },
 } }
 
 -- Work the greens out a little after login, one at a time, so that starting a round never stutters.
