@@ -33,6 +33,28 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
             { k = "mound", x = 360, y = 112, r = 50, h = -3200, flat = 0.05 },
         },
     },
+    {
+        key = "ef_echo_ridge",
+        name = "Echo Ridge",
+        par = 3,
+        felt = FELT,
+        tip = "The flag is just over the ridge, with the lake behind it. Too soft and the ball rolls back to you; too hard and it is in the water. The gap at the left end of the ridge is the safe way through.",
+        tee = { 200, 505 },
+        cup = { 270, 172 },
+        blend = 44,
+        green = {
+            { "bar", 128, 462, 352, 470, 80 },
+            { "bar", 112, 335, 372, 315, 104 },
+            { "bar", 126, 152, 358, 136, 106 },
+        },
+        areas = {
+            { t = "w", { "oval", 282, 56, 80, 22, 0 } },
+        },
+        surface = {
+            { k = "ridge", h = 30000, w = 62, pts = { 150, 318, 236, 335, 462, 379 } },
+            { k = "mound", x = 270, y = 172, r = 48, h = -3400, flat = 0.05 },
+        },
+    },
 } }
 
 -- Work the greens out a little after login, one at a time, so that starting a round never stutters.
