@@ -394,7 +394,11 @@ local function BuildPainted(tpl, seed, mirror, rng)
     end
     IndexWalls(h)
     h.par = (ex and ex.par) or tpl.par or 3
-    if tpl.felt then h.felt = Putt.Felt(tpl.felt.decel, tpl.felt.drag, tpl.felt.vmax) end
+    if tpl.felt then
+        h.felt = Putt.Felt(tpl.felt.decel, tpl.felt.drag, tpl.felt.vmax)
+        -- how lively the kerb is: the new greens have a soft turf edge that takes most of the pace off a ball
+        h.kerb = tpl.felt.kerb
+    end
     return h
 end
 
@@ -1657,7 +1661,7 @@ function Putt:Step(h)
         local w = walls[i]
         local x1, y1, x2, y2 = w[1], w[2], w[3], w[4]
         if (b.x + r > min(x1, x2)) and (b.x - r < max(x1, x2)) and (b.y + r > min(y1, y2)) and (b.y - r < max(y1, y2)) then
-            local imp = hitSegment(b, x1, y1, x2, y2, P.WALL_E, 0, 0, r)
+            local imp = hitSegment(b, x1, y1, x2, y2, hole.kerb or P.WALL_E, 0, 0, r)
             if imp and imp > 60 then self:Emit("wall", imp) end
         end
     end
