@@ -3,11 +3,12 @@
 -- reshaped before anything is painted. A hole gets its picture only once it plays right.
 local ADDON, NS = ...
 NS.PuttCourses = NS.PuttCourses or {}
--- These greens roll true: steady resistance and little drag, so a ball keeps its pace longer and the
--- lie of the land has time to turn it. The slopes are steeper to match.
+-- These greens roll the way a real one does: a putt slows at one even rate from start to finish (about
+-- what a green running 10 on the stimpmeter does at the size of this ball), and a ball stops only where
+-- the slope pulls less than the grass holds. The slopes are steep, so the lie of the land has the say.
 -- The edge is a soft turf kerb: it takes most of the pace off a ball, so the way to the flag is over
 -- the ground, not off the walls.
-local FELT = { decel = 170, drag = 0.1, vmax = 600, kerb = 0.35 }
+local FELT = { decel = 170, drag = 0.1, vmax = 600, kerb = 0.35, steady = true }
 NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, holes = {
     {
         key = "ef_northshire",
@@ -33,7 +34,7 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
             { k = "grade", x1 = 240, y1 = 356, x2 = 240, y2 = 236, h = 20000 },
             { k = "mound", x = 240, y = 292, r = 108, h = 50000, flat = 0.14 },
             { k = "ridge", h = 45000, w = 85, pts = { 10, 360, 12, 200, 50, 90, 130, 30, 260, 12 } },
-            { k = "mound", x = 352, y = 112, r = 44, h = -2800, flat = 0.05 },
+            { k = "mound", x = 352, y = 112, r = 30, h = -4500, flat = 0.05 },
         },
     },
     {
@@ -55,13 +56,13 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
         },
         surface = {
             { k = "ridge", h = 30000, w = 62, pts = { 150, 318, 236, 335, 462, 379 } },
-            { k = "mound", x = 270, y = 172, r = 30, h = -1800, flat = 0.05 },
+            { k = "mound", x = 270, y = 172, r = 30, h = -4500, flat = 0.05 },
         },
     },
     {
         key = "ef_maclure",
         name = "Maclure Vineyards",
-        par = 3,
+        par = 2,
         felt = FELT,
         tip = "Two slopes, one after the other. The near one swings the ball to the left, the far one brings it back to the right, towards the pond. Start it a little right of the flag, and softly.",
         tee = { 215, 492 },
@@ -78,11 +79,11 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
         },
         surface = {
             -- the near slope: steep, leaning down to the left, between the tee's level ground and the seam
-            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = 170, x1 = 240, y1 = 456, x2 = 240, y2 = 416 },
-            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = -170, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
+            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = 210, x1 = 240, y1 = 456, x2 = 240, y2 = 416 },
+            { k = "lean", ox = 215, oy = 0, dx = 1, dy = 0, a = -210, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
             -- the far slope: gentler, leaning down to the right, towards the pond
-            { k = "lean", ox = 215, oy = 0, dx = -1, dy = 0, a = 70, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
-            { k = "mound", x = 346, y = 186, r = 34, h = -2200, flat = 0.05 },
+            { k = "lean", ox = 215, oy = 0, dx = -1, dy = 0, a = 120, x1 = 240, y1 = 330, x2 = 240, y2 = 270 },
+            { k = "mound", x = 346, y = 186, r = 34, h = -5000, flat = 0.05 },
         },
     },
 } }

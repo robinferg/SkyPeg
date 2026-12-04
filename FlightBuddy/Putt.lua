@@ -14,6 +14,7 @@ local P = {
     MAX_SPEED = 900, POWER_CURVE = 1.3,  -- roll distance = full distance * power^1.3 (half pull ~ 40%)
     DECEL = 95, DRAG = 0.50,   -- lighter rolling resistance + speed drag: smooth roll-outs, no dead stop
     STEP = 1 / 240, MAX_STEPS = 96,
+    BROW = 10,          -- how far ahead of itself a creeping ball feels the ground fall away (see Step)
     STOP = 3, SINK_SPEED = 220, SINK_SPEED_LONG = 120,   -- the ball must arrive gently to drop: long putts that come in hot lip out
     LIP = 0.4,          -- ...and gentler still off-centre: a ball catching the edge of the cup drops at this much less pace than one dead centre
     WALL_E = 0.78, BUMP_E = 0.86,
@@ -395,7 +396,7 @@ local function BuildPainted(tpl, seed, mirror, rng)
     IndexWalls(h)
     h.par = (ex and ex.par) or tpl.par or 3
     if tpl.felt then
-        h.felt = Putt.Felt(tpl.felt.decel, tpl.felt.drag, tpl.felt.vmax)
+        h.felt = Putt.Felt(tpl.felt.decel, tpl.felt.drag, tpl.felt.vmax, tpl.felt.steady)
         -- how lively the kerb is: the new greens have a soft turf edge that takes most of the pace off a ball
         h.kerb = tpl.felt.kerb
     end
@@ -738,23 +739,26 @@ end
 -- a hole can name its own (tpl.felt = { decel, drag, vmax }).
 local FELT_N = 90
 local felts = {}
-function Putt.Felt(decel, drag, vmax)
+-- `steady` is how a real green behaves: one rolling resistance at every pace, which is also the steepest
+-- slope a ball can sit on (a putt slows at an even rate and a ball stops only where the slope pulls
+-- less than the grass holds). The painted greens instead ease off as a ball slows (Putt.Friction).
+function Putt.Felt(decel, drag, vmax, steady)
     decel, drag, vmax = decel or P.DECEL, drag or P.DRAG, vmax or 900
-    local key = decel .. ":" .. drag .. ":" .. vmax
+    local key = decel .. ":" .. drag .. ":" .. vmax .. (steady and ":s" or "")
     local f = felts[key]
     if f then return f end
     local roll, h = {}, P.STEP
     for i = 0, FELT_N do
         local v, d = vmax * i / FELT_N, 0
         while v > P.STOP do
-            local nv = v - Putt.Friction(v, decel, drag, true) * h
+            local nv = v - Putt.Friction(v, decel, drag, not steady) * h
             if nv < 0 then nv = 0 end
             d = d + (v + nv) * 0.5 * h
             v = nv
         end
         roll[i] = d
     end
-    f = { decel = decel, drag = drag, vmax = vmax, roll = roll, hold = decel * P.HOLD, k = decel / P.DECEL }
+    f = { decel = decel, drag = drag, vmax = vmax, roll = roll, hold = decel * (steady and 1 or P.HOLD), k = decel / P.DECEL, steady = steady }
     felts[key] = f
     return f
 end
@@ -802,6 +806,7 @@ function Putt:Shoot(angle, power)
     b.twistCd = nil   -- every putt starts clean, so a replay of the shot on another client matches
     self.fanPin = nil
     b.still, b.windy, b.boosted = 0, false, false
+    b.hx, b.hy, b.sx, b.sy = nil, nil, nil, nil
     b.hexed, b.hexT = nil, nil
     b.carry, b.carryLock = nil, nil
     self.strokes = self.strokes + 1
@@ -1571,6 +1576,23 @@ function Putt:Step(h)
     local lie = 0
     if hole.surf then
         local cx, cy = Putt.Lie(hole, b.x, b.y)
+        local F = hole.felt
+        if F then
+            -- A ball is not a point. One that has crept to the brow of a rise, where the ground within
+            -- a ball's width of it falls away too steeply to hold a ball, does not balance there: it
+            -- tips and rolls on down. (The way it is heading is remembered once it has all but stopped.)
+            if sp > 1 then b.hx, b.hy = b.vx / sp, b.vy / sp end
+            if b.hx and sp < P.SLIP_V and cx * cx + cy * cy < F.hold * F.hold then
+                -- ahead first (it goes on over), then behind (it rolls back), then to either side
+                local hx, hy, hh = b.hx, b.hy, F.hold * F.hold
+                for i = 1, 4 do
+                    local dx, dy = hx, hy
+                    if i == 2 then dx, dy = -hx, -hy elseif i == 3 then dx, dy = -hy, hx elseif i == 4 then dx, dy = hy, -hx end
+                    local px, py = Putt.Lie(hole, b.x + dx * P.BROW, b.y + dy * P.BROW)
+                    if px * dx + py * dy > 0 and px * px + py * py > hh then cx, cy = px, py; break end
+                end
+            end
+        end
         ax, ay = ax + cx, ay + cy
         lie = sqrt(cx * cx + cy * cy)
     end
@@ -1608,7 +1630,7 @@ function Putt:Step(h)
     local F = hole.felt or BAIZE
     local decel = gDecel or t.decel or F.decel
     local drag = gDrag or t.drag or F.drag
-    local plain = not (gDecel or t.decel)
+    local plain = not (gDecel or t.decel or F.steady)
     sp = sqrt(b.vx * b.vx + b.vy * b.vy)
     if sp > 0 then
         -- (it eases as the ball slows: see HOLD)
@@ -1729,6 +1751,11 @@ function Putt:Step(h)
     -- come to rest
     sp = sqrt(b.vx * b.vx + b.vy * b.vy)
     if sp < P.STOP * 3 then b.still = (b.still or 0) + h else b.still = 0 end
+    if hole.felt then
+        -- "held still" means it has not gone anywhere: a ball creeping over a brow is still on its way
+        if b.still <= h or not b.sx then b.sx, b.sy = b.x, b.y end
+        if (b.x - b.sx) ^ 2 + (b.y - b.sy) ^ 2 > 4 then b.still, b.sx, b.sy = 0, b.x, b.y end
+    end
     local hold = t.decel or F.hold      -- the steepest pull a ball can sit still against here
     local resting = (sp < P.STOP and not t.boost and not b.windy and lie < hold
             and (not t.slope or hold > P.SLOPE * max(abs(t.slope[1]), abs(t.slope[2]))))
@@ -2189,7 +2216,7 @@ function Putt:Preview(angle, power, len)
         vx, vy = vx + ax * h, vy + ay * h
         local v = sqrt(vx * vx + vy * vy)
         if v > 0 then
-            local nv = v - Putt.Friction(v, t.decel or F.decel, t.drag or F.drag, not t.decel) * h
+            local nv = v - Putt.Friction(v, t.decel or F.decel, t.drag or F.drag, not (t.decel or F.steady)) * h
             if nv <= 2 then break end
             vx, vy, v = vx * nv / v, vy * nv / v, nv
         end
