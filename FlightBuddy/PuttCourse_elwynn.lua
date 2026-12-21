@@ -86,6 +86,31 @@ NS.PuttCourses.elwynn = { key = "elwynn", name = "Elwynn Forest", wip = true, ho
             { k = "mound", x = 346, y = 186, r = 34, h = -5000, flat = 0.05 },
         },
     },
+    {
+        key = "ef_fargodeep",
+        name = "Fargodeep Mine",
+        par = 3,
+        felt = FELT,
+        tip = "The flag is in the hollow on top of the mine hill. Give it just enough to get up there: too little and it rolls back down, too much and it runs over the top into the pool behind. Mind the kobold: it will walk off with your ball.",
+        tee = { 150, 505 },
+        cup = { 262, 215 },
+        blend = 44,
+        green = {
+            { "bar", 140, 470, 340, 474, 78 },
+            { "bar", 130, 330, 350, 320, 110 },
+            { "bar", 150, 170, 340, 160, 120 },
+        },
+        areas = {
+            { t = "w", { "oval", 262, 58, 95, 24, 0 } },
+        },
+        surface = {
+            { k = "mound", x = 262, y = 215, r = 125, h = 32000, flat = 0.38 },
+            { k = "mound", x = 262, y = 215, r = 38, h = -5600, flat = 0.05 },
+        },
+        movers = {
+            { kind = "patrol", faction = "kobold", x1 = 120, y1 = 372, x2 = 360, y2 = 392, r = 13, spd = { 0.9, 1.1 }, carry = 1.2 },
+        },
+    },
 } }
 
 -- Work the greens out a little after login, one at a time, so that starting a round never stutters.

@@ -1028,14 +1028,25 @@ end
 -- flat colour, a rim round every sand trap and pond, and a stone kerb along the edge. Laid out once
 -- per hole. The lie of the land is drawn over it by RenderSurface, the same as on a painted hole.
 ---------------------------------------------------------------------------
-local SKETCH = {
-    rough = { 0.11, 0.21, 0.11 },
-    grass = { 0.31, 0.58, 0.26 },
-    kerb = { 0.80, 0.76, 0.68 },
-    fill = { s = { 0.91, 0.81, 0.56 }, w = { 0.20, 0.50, 0.80 }, i = { 0.80, 0.93, 1.00 }, n = { 0.93, 0.95, 0.98 },
-             l = { 0.95, 0.42, 0.12 }, x = { 0.45, 0.80, 0.22 }, g = { 0.36, 0.48, 0.20 }, p = { 0.10, 0.09, 0.08 } },
-    rim = { s = { 0.62, 0.50, 0.28 }, w = { 0.09, 0.28, 0.50 }, i = { 0.52, 0.72, 0.88 }, n = { 0.70, 0.74, 0.82 },
-            l = { 0.45, 0.14, 0.05 }, x = { 0.20, 0.42, 0.10 }, g = { 0.20, 0.28, 0.10 }, p = { 0.30, 0.27, 0.24 } },
+-- Each zone has its own look: the colour of its grass (two tones, laid in mown bands), of the rough
+-- round the green, of its kerb, sand and water, and how deep its shadows fall. A hole takes the look
+-- named by its theme, or the plain one.
+local SKETCH_FILL = { s = { 0.91, 0.81, 0.56 }, w = { 0.20, 0.50, 0.80 }, i = { 0.80, 0.93, 1.00 }, n = { 0.93, 0.95, 0.98 },
+    l = { 0.95, 0.42, 0.12 }, x = { 0.45, 0.80, 0.22 }, g = { 0.36, 0.48, 0.20 }, p = { 0.10, 0.09, 0.08 } }
+local SKETCH_RIM = { s = { 0.62, 0.50, 0.28 }, w = { 0.09, 0.28, 0.50 }, i = { 0.52, 0.72, 0.88 }, n = { 0.70, 0.74, 0.82 },
+    l = { 0.45, 0.14, 0.05 }, x = { 0.20, 0.42, 0.10 }, g = { 0.20, 0.28, 0.10 }, p = { 0.30, 0.27, 0.24 } }
+local SKETCH_LOOKS = {
+    plain = { rough = { 0.11, 0.21, 0.11 }, grass = { 0.31, 0.58, 0.26 }, kerb = { 0.80, 0.76, 0.68 }, shadow = 0.30, fill = SKETCH_FILL, rim = SKETCH_RIM },
+    -- Elwynn Forest: lush lawn mown in bands, deep forest shade round it, pale Stormwind stone, clear lake water
+    elwynn = {
+        rough = { 0.06, 0.15, 0.08 },
+        grass = { 0.30, 0.61, 0.23 }, grass2 = { 0.26, 0.56, 0.21 }, band = 7,
+        apron = { 0.14, 0.36, 0.13, 0.55 },
+        kerb = { 0.80, 0.77, 0.66 }, shadow = 0.42,
+        fill = setmetatable({ w = { 0.15, 0.47, 0.76 }, s = { 0.90, 0.80, 0.54 } }, { __index = SKETCH_FILL }),
+        rim = setmetatable({ w = { 0.06, 0.25, 0.44 }, s = { 0.60, 0.48, 0.26 } }, { __index = SKETCH_RIM }),
+        glint = { w = { 0.62, 0.84, 0.96, 0.55 } },
+    },
 }
 function UI:RenderSketch(h)
     local cv = self.canvas
@@ -1043,31 +1054,35 @@ function UI:RenderSketch(h)
     local fills, lines = self.skFill, self.skLine
     local nf, nl = 0, 0
     if h then
+        local SKETCH = SKETCH_LOOKS[h.look or h.theme or "plain"] or SKETCH_LOOKS.plain
         self.voidBg:SetColorTexture(SKETCH.rough[1], SKETCH.rough[2], SKETCH.rough[3], 1)
         local res, cols, rows = h.res, h.gridCols, h.gridRows
         -- flat colour in strips, one per run of the same ground along a row; a strip that is the same
         -- from one row to the next is one taller strip
-        local function strips(want, colour, sub, grow)
+        local function strips(want, colour, sub, grow, colour2, band)
             local open = {}
             for row = 1, rows + 1 do
                 local line = h.grid[row] or ""
                 local now = {}
                 local c = 1
+                -- mown bands: every `band` rows the grass changes tone, so a strip never runs across two
+                local bandNo = band and floor((row - 1) / band) or 0
                 while c <= cols do
                     local ch = line:sub(c, c)
                     if ch ~= "" and want(ch) then
                         local c0 = c
                         while c < cols and want(line:sub(c + 1, c + 1)) and (colour or line:sub(c + 1, c + 1) == ch) do c = c + 1 end
-                        local key = c0 * 1000 + c
+                        local key = c0 * 1000 + c + bandNo * 1000000
                         local o = open[key]
                         if o and o.ch == ch then o.r1 = row; now[key] = o
-                        else now[key] = { c0 = c0, c1 = c, r0 = row, r1 = row, ch = ch } end
+                        else now[key] = { c0 = c0, c1 = c, r0 = row, r1 = row, ch = ch, band = bandNo } end
                     end
                     c = c + 1
                 end
                 for key, o in pairs(open) do
                     if now[key] ~= o then
                         local col = colour or SKETCH.fill[o.ch] or SKETCH.grass
+                        if colour2 and o.band % 2 == 1 then col = colour2 end
                         nf = nf + 1
                         local t = fills[nf]
                         if not t then t = cv:CreateTexture(nil, "BACKGROUND"); fills[nf] = t end
@@ -1083,7 +1098,7 @@ function UI:RenderSketch(h)
             end
         end
         -- the green under everything (a touch oversize: the kerb covers the overlap, and no gap shows)
-        strips(function(ch) return ch ~= " " end, SKETCH.grass, -6, 2)
+        strips(function(ch) return ch ~= " " end, SKETCH.grass, -6, 2, SKETCH.grass2, SKETCH.grass2 and SKETCH.band)
         -- then whatever lies on it
         strips(function(ch) return ch ~= " " and SKETCH.fill[ch] ~= nil end, nil, -5, 0.3)
         local function line(x1, y1, x2, y2, thick, layer, sub, r, g, b, a)
@@ -1112,6 +1127,8 @@ function UI:RenderSketch(h)
                 local x1, x2 = sg[i], sg[i + 2]
                 if h.mirror then x1, x2 = PW - x1, PW - x2 end
                 line(x1, sg[i + 1], x2, sg[i + 3], 2.6, "BACKGROUND", -4, c[1], c[2], c[3], 1)
+                local gl = SKETCH.glint and SKETCH.glint[ch]
+                if gl then line(x1 - 0.8, sg[i + 1] - 1.2, x2 - 0.8, sg[i + 3] - 1.2, 1.1, "BACKGROUND", -3, gl[1], gl[2], gl[3], gl[4]) end
             end
         end
         -- the kerb: just outside the line the ball bounces off, with a shadow thrown onto the green
@@ -1127,7 +1144,10 @@ function UI:RenderSketch(h)
                 -- which side is the green on?
                 if Putt.Cell(h, mx + nx * 5, my + ny * 5) and not Putt.Cell(h, mx - nx * 5, my - ny * 5) then nx, ny = -nx, -ny end
                 local ox, oy = nx * 3.2, ny * 3.2
-                line(x1 + ox + 2, y1 + oy + 3, x2 + ox + 2, y2 + oy + 3, 7.5, "ARTWORK", -6, 0, 0, 0, 0.30)
+                -- a darker apron of longer grass just inside the kerb
+                local ap = SKETCH.apron
+                if ap then line(x1 - nx * 4.5, y1 - ny * 4.5, x2 - nx * 4.5, y2 - ny * 4.5, 10, "BACKGROUND", -3, ap[1], ap[2], ap[3], ap[4]) end
+                line(x1 + ox + 2.5, y1 + oy + 4, x2 + ox + 2.5, y2 + oy + 4, 8.5, "ARTWORK", -6, 0, 0, 0, SKETCH.shadow or 0.30)
                 line(x1 + ox, y1 + oy, x2 + ox, y2 + oy, 7.6, "ARTWORK", -1, kb[1] * 0.42, kb[2] * 0.40, kb[3] * 0.40, 1)
                 line(x1 + ox, y1 + oy, x2 + ox, y2 + oy, 5.6, "ARTWORK", 0, kb[1], kb[2], kb[3], 1)
                 line(x1 + ox - 0.7, y1 + oy - 1.1, x2 + ox - 0.7, y2 + oy - 1.1, 1.8, "ARTWORK", 1,
